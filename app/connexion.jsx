@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { View, Image, ScrollView, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { couleurs, rayons } from '../lib/theme';
@@ -26,7 +26,9 @@ export default function Connexion() {
   const { connexion, motDePasseOublie, sessionExpiree, fournisseurs, connexionAvec } = useSession();
   const marges = useSafeAreaInsets();
 
-  const [email, setEmail] = useState('');
+  // Venu de l'inscription (« Se connecter », « Récupérer mon compte ») : l'adresse déjà tapée
+  const params = useLocalSearchParams();
+  const [email, setEmail] = useState(() => (typeof params.email === 'string' ? params.email : ''));
   const [motDePasse, setMotDePasse] = useState('');
   const [visible, setVisible] = useState(false);
   const [occupe, setOccupe] = useState(false);
@@ -34,7 +36,9 @@ export default function Connexion() {
   // Un avis laissé par l'écran précédent (compte supprimé), lu une seule fois
   const [message, setMessage] = useState(() => {
     const cle = prendreAvisConnexion();
-    return cle ? { type: 'ok', texte: t(cle) } : null;
+    if (cle) return { type: 'ok', texte: t(cle) };
+    // « Récupérer mon compte » : le lien « Mot de passe oublié » envoie de quoi en choisir un nouveau
+    return params.oubli === '1' ? { type: 'info', texte: t('cx.recuperer_aide') } : null;
   }); // { type, texte }
 
   async function entrer() {

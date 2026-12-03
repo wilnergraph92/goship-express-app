@@ -11,9 +11,13 @@ import { Texte, Bouton, Champ, ChampDate, Etiquette } from '../components/ui';
 import { couleurs, rayons } from '../lib/theme';
 import { useLangue } from '../lib/i18n';
 import { useSession } from '../lib/session';
-import { majProfil, maNaissance, definirNaissance } from '../lib/api';
+import { majProfil, maNaissance, definirNaissance, monTelephone } from '../lib/api';
 import { classer, messageErreur } from '../lib/erreurs';
 import { lireNaissance, jourCivil, MESSAGE_NAISSANCE } from '../lib/naissance';
+import { normaliserTelephone, afficherTelephone, telephoneValide } from '../lib/identite';
+
+// Les refus du numéro (outils/supabase-comptes-uniques.sql du site) : sous le champ du téléphone
+const CODES_TELEPHONE = ['PHONE_ALREADY_USED', 'ACCOUNT_MAYBE_EXISTS', 'PHONE_INVALID', 'PHONE_CHANGE_NEEDS_CODE'];
 
 const PAYS = [
   { code: 'HT', cle: 'pays.HT' },
@@ -27,7 +31,8 @@ export default function Profil() {
 
   const [champs, setChamps] = useState(() => ({
     nom_complet: profil?.nom_complet || '',
-    telephone: profil?.telephone || '',
+    // Rangé au format international (+509…) : affiché lisible
+    telephone: afficherTelephone(profil?.telephone || ''),
     pays: PAYS.some((p) => p.code === profil?.pays) ? profil.pays : 'HT',
     ville: profil?.ville || '',
     adresse: profil?.adresse || '',
@@ -39,12 +44,21 @@ export default function Profil() {
   const [erreurs, setErreurs] = useState({});
   const [message, setMessage] = useState('');
   const [occupe, setOccupe] = useState(false);
+  // { verifie, changement_par_code, … } ; undefined : pas encore lu, ou base sans la fonction
+  const [etatTel, setEtatTel] = useState(undefined);
 
   useEffect(() => {
     let actif = true;
     maNaissance().then((v) => { if (actif) setDeclaree(v); }, () => {});
+    monTelephone().then((v) => { if (actif) setEtatTel(v); }, () => {});
     return () => { actif = false; };
-  }, []);
+  }, [profil?.telephone]);
+
+  // Le numéro tel qu'il est enregistré : inchangé, il repart tel quel (un ancien numéro mal
+  // écrit ne bloque pas le reste du profil, la base l'accepte tant qu'il ne change pas)
+  const telInchange = champs.telephone.trim() === afficherTelephone(profil?.telephone || '');
+  // Réglage « Exiger un code pour changer de numéro » : le numéro ne change que par le code SMS
+  const parCode = !!(etatTel && etatTel.changement_par_code && profil?.telephone);
 
   const poser = (cle) => (valeur) => {
     setChamps((c) => ({ ...c, [cle]: valeur }));
@@ -57,6 +71,7 @@ export default function Profil() {
     const e = {};
     if (!champs.nom_complet.trim()) e.nom_complet = t('in.champs');
     if (!champs.telephone.trim()) e.telephone = t('in.champs');
+    else if (!telInchange && !telephoneValide(champs.telephone, champs.pays)) e.telephone = t('tel.champ');
     if (!champs.ville.trim()) e.ville = t('in.champs');
     // Facultative ici (le profil s'enregistre sans) ; si on la remplit, elle doit être juste
     const remplie = declaree === null && (naissance.jour || naissance.mois || naissance.annee);
@@ -73,7 +88,7 @@ export default function Profil() {
       }
       await majProfil(profil.id, {
         nom_complet: champs.nom_complet.trim().replace(/\s+/g, ' '),
-        telephone: champs.telephone.trim(),
+        telephone: telInchange ? profil.telephone : normaliserTelephone(champs.telephone, champs.pays),
         pays: champs.pays,
         ville: champs.ville.trim(),
         adresse: champs.adresse.trim(),
@@ -82,7 +97,9 @@ export default function Profil() {
       router.back();
     } catch (err) {
       const c = classer(err);
-      setMessage(t('err.' + (['reseau', 'delai', 'serveur'].indexOf(c.type) >= 0 ? c.type : 'inconnue')));
+      if (CODES_TELEPHONE.indexOf(c.code) >= 0) setErreurs({ telephone: messageErreur(err, t) });
+      else if (c.type === 'metier') setMessage(messageErreur(err, t));
+      else setMessage(t('err.' + (['reseau', 'delai', 'serveur'].indexOf(c.type) >= 0 ? c.type : 'inconnue')));
     } finally {
       setOccupe(false);
     }
@@ -98,7 +115,18 @@ export default function Profil() {
         <Champ etiquette={t('in.nom')} value={champs.nom_complet} onChangeText={poser('nom_complet')} autoComplete="name"
           erreur={erreurs.nom_complet} maxLength={120} testID="pf-nom" />
         <Champ etiquette={t('in.telephone')} value={champs.telephone} onChangeText={poser('telephone')} keyboardType="phone-pad"
-          autoComplete="tel" erreur={erreurs.telephone} maxLength={40} testID="pf-telephone" />
+          autoComplete="tel" erreur={erreurs.telephone} maxLength={40} testID="pf-telephone" editable={!parCode} />
+        {etatTel && profil?.telephone ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: -4 }} testID="pf-telephone-etat">
+            <Feather name={etatTel.verifie ? 'check-circle' : 'alert-circle'} size={15}
+              color={etatTel.verifie ? couleurs.vert : couleurs.texteDoux} />
+            <Texte doux taille={12.5} style={{ flex: 1 }}>{t(etatTel.verifie ? 'tel.verifie' : 'tel.non_verifie')}</Texte>
+            <Pressable onPress={() => router.push('/telephone')} accessibilityRole="button" testID="pf-telephone-code"
+              style={{ paddingVertical: 6 }}>
+              <Texte gras taille={12.5} style={{ color: couleurs.accent }}>{t(etatTel.verifie ? 'tel.changer' : 'tel.verifier')}</Texte>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={{ gap: 7 }}>
           <Etiquette>{t('in.pays')}</Etiquette>

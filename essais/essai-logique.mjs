@@ -510,5 +510,61 @@ console.log('N. Mes colis en route : lire la réponse de la base (lib/suivi-exte
     lire('lib/notifications.js').includes("'/(onglets)/prealerte?vue=liste'"), true);
 }
 
+console.log('O. Les comptes uniques : le numéro, la réponse neutre, le code SMS (lib/identite.js, app/telephone.jsx)');
+{
+  const ID = await module_('lib/identite.js');
+  // Les cas d'outils/essais-services/essai-comptes-uniques.py du site : la base décide, l'application prévient
+  const cas = [
+    ['+509 3712 3456', ''], ['3712-3456', 'HT'], ['00509 37123456', ''], ['509 3712 3456', 'DO'], ['37123456', ''],
+    ['(809) 555-0147', 'DO'], ['305 555 0147', 'US'], ['1 809 555 0147', ''], ['+1 809 555 0147', 'HT'],
+    ['+509 1712 3456', ''], ['+1 109 555 0147', ''], ['3712345', 'HT'], ['abc', 'HT'], ['', 'HT'], [null, 'HT'],
+    ['+33 6 12 34 56 78', ''], ['8095550147', 'HT'], ['+509 3712 3456 poste 2', ''],
+  ];
+  verifier('au format international, comme normaliser_telephone de la base',
+    cas.map(([v, p]) => ID.normaliserTelephone(v, p)),
+    ['+50937123456', '+50937123456', '+50937123456', '+50937123456', '+50937123456',
+     '+18095550147', '+13055550147', '+18095550147', '+18095550147',
+     null, null, null, null, null, null, '+33612345678', null, null]);
+  // Le site a la même copie (assets/js/api.js, normaliserTelephone) : mêmes réponses, cas par cas
+  if (fs.existsSync(path.join(site, 'assets/js/api.js'))) {
+    const source = fs.readFileSync(path.join(site, 'assets/js/api.js'), 'utf8');
+    const corps = /function normaliserTelephone\(telephone, pays\) \{[\s\S]*?\n  \}\n/.exec(source);
+    // Un site d'avant les comptes uniques n'a pas encore la copie : comparaison sautée, comme sans le site
+    if (corps) {
+      const duSite = new Function(corps[0] + '; return normaliserTelephone;')();
+      verifier('même réponse que la copie du site (assets/js/api.js)',
+        cas.map(([v, p]) => duSite(v, p) === ID.normaliserTelephone(v, p)).every(Boolean), true);
+    } else console.log('  (site sans normaliserTelephone : comparaison sautée)');
+  }
+  verifier('lisible à l\'écran, sans rien inventer pour un ancien numéro',
+    [ID.afficherTelephone('+50937123456'), ID.afficherTelephone('+18095550147'), ID.afficherTelephone('3712-3456'), ID.afficherTelephone(null)],
+    ['+509 3712 3456', '+1 809 555 0147', '3712-3456', '']);
+  verifier('un numéro valable demande le pays quand il n\'a pas d\'indicatif',
+    [ID.telephoneValide('3712 3456', 'HT'), ID.telephoneValide('3712 3456', 'DO'), ID.telephoneValide('809 555 0147', 'DO')], [true, false, true]);
+
+  const ins = lire('app/inscription.jsx');
+  verifier('l\'inscription envoie le numéro au format international',
+    ins.includes('telephone: normaliserTelephone(champs.telephone, champs.pays)'), true);
+  verifier('adresse ou numéro peut-être pris : la réponse neutre et ses trois actions, jamais lequel',
+    ['in.compte_existe', 'cx.connexion', 'in.recuperer', 'in.contacter'].every((k) => ins.includes("t('" + k + "')"))
+      && !/email_existe|PHONE_ALREADY_USED|EMAIL_ALREADY_USED/.test(ins), true);
+  verifier('le message neutre est celui du site, mot pour mot',
+    T['in.compte_existe'].fr, 'Ce numéro de téléphone ou cette adresse email est peut-être déjà associé à un compte GoShip Express. '
+      + 'Veuillez vous connecter ou récupérer votre compte existant.');
+  verifier('les textes du numéro existent dans les quatre langues',
+    Object.keys(T).filter((k) => /^(tel\.|in\.compte_existe|in\.recuperer|in\.contacter|cx\.recuperer_aide)/.test(k))
+      .filter((k) => !['fr', 'en', 'es', 'ht'].every((l) => T[k][l])), []);
+
+  const tel = lire('app/telephone.jsx');
+  verifier('le code part par Supabase Auth, après preparer_telephone (qui compte chaque demande)',
+    [tel.indexOf('preparerTelephone(') < tel.indexOf('envoyerCodeTelephone('), lire('lib/api.js').includes("lire('preparer_telephone'"),
+     lire('lib/api.js').includes("updateUser({ phone: e164 })"), lire('lib/api.js').includes("type: 'phone_change'")], [true, true, true, true]);
+  verifier('numéro peut-être pris : aucun SMS ne part', /if \(!r\.ok\) \{[^}]*throw e; \}/.test(tel), true);
+  verifier('aucune clé de fournisseur SMS dans l\'application', /twilio|TWILIO|VA[0-9a-f]{32}|AC[0-9a-f]{32}/.test(
+    fichiers(['app', 'lib', 'components']).map(lire).join('\n')), false);
+  verifier('une pré-alerte refusée faute de numéro confirmé mène à l\'écran du code',
+    lire('app/(onglets)/prealerte.jsx').includes("telephone: c.code === 'PHONE_NOT_VERIFIED'"), true);
+}
+
 console.log(`${resultats.length} vérifications, ${resultats.filter(Boolean).length} réussies.`);
 process.exit(resultats.every(Boolean) ? 0 : 1);

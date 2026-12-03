@@ -620,13 +620,32 @@ async function main() {
   await id('in-email').fill('marie@exemple.com');
   await id('in-mdp').fill('secret-rose-1');
   await id('in-creer').click();
-  verifier('adresse déjà inscrite : message', await visible('in-email-erreur', 8000) && (await texte('in-email-erreur')).startsWith('Un compte existe déjà'), true);
+  // Comptes uniques (outils/supabase-comptes-uniques.sql du site) : la réponse neutre, qui ne dit jamais
+  // lequel des deux est pris, avec ses trois actions ; aucun compte de plus
+  const NEUTRE = 'Ce numéro de téléphone ou cette adresse email est peut-être déjà associé à un compte GoShip Express. '
+    + 'Veuillez vous connecter ou récupérer votre compte existant.';
+  const comptesAvant = await sql('select count(*) from clients;');
+  verifier('adresse déjà inscrite : la réponse neutre, ses trois actions',
+    [await visible('in-compte-existe', 8000) && (await texte('in-compte-existe')).includes(NEUTRE),
+     await visible('in-existe-connexion', 1000), await visible('in-existe-recuperer', 1000), await visible('in-existe-contact', 1000),
+     await visible('in-email-erreur', 500)],
+    [true, true, true, true, false]);
+  // Le numéro de Marie, tapé autrement (sans indicatif : le pays le donne), avec une adresse libre
+  const telMarie = await sql("select telephone from clients where email = 'marie@exemple.com';");
+  await id('in-telephone').fill(telMarie.replace('+509', '').replace(/(\d{4})(\d{4})$/, '$1-$2').trim());
+  await id('in-email').fill('rose-double@exemple.com');
+  await id('in-creer').click();
+  verifier('numéro déjà inscrit (écrit autrement) : la même réponse neutre, aucun compte créé',
+    [await visible('in-compte-existe', 8000) && (await texte('in-compte-existe')).includes(NEUTRE),
+     await sql("select count(*) from clients where email = 'rose-double@exemple.com';"), await sql('select count(*) from clients;')],
+    [true, '0', comptesAvant]);
+  await id('in-telephone').fill('+509 3712 0000');
   await id('in-email').fill('rose@exemple.com');
   await id('in-creer').click();
   await visible('accueil-code', 15000);
   verifier('la base a créé le client, avec sexe, document, adresse et ville',
     await sql("select concat_ws('|', sexe, type_document, pays, region, ville, adresse, telephone) from clients where email = 'rose@exemple.com';"),
-    'F|passeport|HT|Ouest|Port-au-Prince|12 rue des Fleurs|+509 3712 0000');
+    'F|passeport|HT|Ouest|Port-au-Prince|12 rue des Fleurs|+50937120000');
   verifier('… et le numéro du document, normalisé, dans la table fermée',
     await sql("select p.numero from profils_document p join clients c on c.id = p.client_id where c.email = 'rose@exemple.com';"), 'AB12345');
   verifier('… et sa date de naissance, à part des clients, jour pour jour',
@@ -662,13 +681,24 @@ async function main() {
   await visible('pf-enregistrer');
   await id('pf-enregistrer').click();
   verifier('téléphone et ville obligatoires', [await visible('pf-telephone-erreur', 3000), await visible('pf-ville-erreur', 1000)], [true, true]);
+  // Le numéro d'un autre compte (Marie), sans indicatif : refusé sous le champ, sans dire à qui il est
+  const telAutre = await sql("select telephone from clients where email = 'marie@exemple.com';");
+  await id('pf-telephone').fill(telAutre.replace('+509', '').trim());
+  await id('pf-ville').fill('Santiago');
+  await id('pf-enregistrer').click();
+  verifier('numéro d\'un autre compte : refusé sous le champ, la phrase neutre, rien d\'enregistré',
+    [await visible('pf-telephone-erreur', 8000) && (await texte('pf-telephone-erreur')).startsWith('Ce numéro de téléphone est peut-être déjà associé'),
+     (await texte('pf-telephone-erreur')).includes('Marie'),
+     await sql("select coalesce(telephone, '') from clients where email = 'rose@exemple.com';")],
+    [true, false, '']);
   await id('pf-telephone').fill('+509 3712 0000');
   await id('pf-pays-DO').click();
   await id('pf-ville').fill('Santiago');
   await id('pf-enregistrer').click();
   await visible('pa-envoyer', 10000);
+  // Le numéro rangé au format international (comptes uniques : comparé sous cette forme)
   verifier('enregistré dans la base', await sql("select concat_ws('|', nom_complet, telephone, pays, ville) from clients where email = 'rose@exemple.com';"),
-    'Rose Nouvelle|+509 3712 0000|DO|Santiago');
+    'Rose Nouvelle|+50937120000|DO|Santiago');
   verifier('profil complet : la carte de la pré-alerte disparaît', await visible('pa-completer', 2500), false);
   await id('pa-envoyer').click();
   verifier('la même pré-alerte passe maintenant', [await visible('pa-message-ok', 10000),
@@ -799,6 +829,19 @@ async function main() {
   const petits = await page.evaluate(() => [...document.querySelectorAll('[role="button"],[role="tab"]')]
     .filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.width < 40 && r.height < 40).length);
   verifier('zones tactiles d\'au moins 40 px', petits, 0);
+  // « Récupérer mon compte » (réponse neutre de l'inscription) : la connexion, l'adresse reprise et l'aide
+  // du mot de passe oublié. Dans un navigateur à part, sans session (l'écran que l'inscription ouvre).
+  {
+    const ctx = await navigateur.newContext({ viewport: { width: 390, height: 844 } });
+    const p2 = await ctx.newPage();
+    await p2.goto(WEB + '/connexion?email=rose-double%40exemple.com&oubli=1');
+    const champ = p2.locator('[data-testid="connexion-email"]:visible');
+    await champ.waitFor({ timeout: 15000 });
+    verifier('« Récupérer mon compte » : l\'adresse reprise, l\'aide du mot de passe oublié',
+      [await champ.inputValue(), await p2.locator('[data-testid="connexion-info"]').isVisible()],
+      ['rose-double@exemple.com', true]);
+    await ctx.close();
+  }
   verifier('aucune requête vers la vraie base', production, []);
   console.log(`  Temps (base locale) : connexion ${tempsConnexion} ms · accueil ${tempsAccueil} ms · liste ${tempsListe} ms · trois détails ${tempsDetail} ms`);
 
