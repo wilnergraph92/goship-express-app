@@ -10,6 +10,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import config from '../../config';
+import { afficherTelephone } from '../../lib/identite';
 import { couleurs, rayons, ombres, polices } from '../../lib/theme';
 import { Titre, Texte, Mono, Etiquette } from '../../components/ui';
 import { useLangue, LANGUES } from '../../lib/i18n';
@@ -144,7 +145,7 @@ export default function Compte() {
           <Ligne icone="user" titre={t('cp.infos')} onPress={() => setDetails((v) => !v)} ouvert={details} />
           {details ? (
             <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 4 }}>
-              {[profil?.nom_complet, profil?.email, profil?.telephone, [profil?.adresse, profil?.ville, profil?.pays].filter(Boolean).join(', ')]
+              {[profil?.nom_complet, profil?.email, afficherTelephone(profil?.telephone), [profil?.adresse, profil?.ville, profil?.pays].filter(Boolean).join(', ')]
                 .filter(Boolean).map((l, i) => <Texte key={i} doux taille={13.5}>{l}</Texte>)}
               <Pressable onPress={() => router.push('/profil')} accessibilityRole="button" testID="compte-modifier"
                 style={{ alignSelf: 'flex-start', paddingVertical: 8 }}>

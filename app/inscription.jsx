@@ -1,7 +1,7 @@
 // Création d'un compte client (le code GSE est attribué automatiquement par la base).
 
 import { useState } from 'react';
-import { View, ScrollView, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { View, ScrollView, KeyboardAvoidingView, Platform, Pressable, Linking } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import EnTete from '../components/EnTete';
@@ -14,7 +14,8 @@ import { lireNaissance, MESSAGE_NAISSANCE } from '../lib/naissance';
 import BoutonGoogle from '../components/BoutonGoogle';
 import { normaliserCodeParrain } from '../lib/programmes';
 import { REGIONS, ETATS_US } from '../lib/lieux';
-import { SEXES, DOCUMENTS, numeroDocument, TELEPHONE_EXEMPLE, nomComplet, telephoneValide } from '../lib/identite';
+import { SEXES, DOCUMENTS, numeroDocument, TELEPHONE_EXEMPLE, nomComplet, telephoneValide, normaliserTelephone } from '../lib/identite';
+import config from '../config';
 
 const PAYS = ['HT', 'DO', 'US'];
 
@@ -46,6 +47,8 @@ export default function Inscription() {
   const [naissance, setNaissance] = useState({ jour: '', mois: '', annee: '' });
   const [erreurs, setErreurs] = useState({});
   const [message, setMessage] = useState(null);
+  // Numéro ou adresse peut-être déjà pris : la réponse neutre et ses trois actions, jamais lequel
+  const [compteExiste, setCompteExiste] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [occupeGoogle, setOccupeGoogle] = useState(false);
 
@@ -53,6 +56,7 @@ export default function Inscription() {
     setChamps((c) => ({ ...c, [cle]: valeur }));
     setErreurs((e) => ({ ...e, [cle]: undefined }));
     setMessage(null);
+    setCompteExiste(false);
   };
 
   // Changer de pays vide la région et la ville ; changer de région vide la ville
@@ -95,7 +99,8 @@ export default function Inscription() {
     const ville = (villeLibre ? champs.ville_libre : champs.ville).trim();
     if (champs.region && !ville) e.ville = t('ins.requis');
     if (!champs.adresse.trim()) e.adresse = t('ins.requis');
-    if (!telephoneValide(champs.telephone)) e.telephone = t('ins.err_tel');
+    // Lisible avec l'indicatif du pays choisi, comme le formulaire du site (la base refait le calcul)
+    if (!telephoneValide(champs.telephone, champs.pays)) e.telephone = t('tel.champ');
     if (!emailValide(champs.email)) e.email = t('ins.err_email');
     if (String(champs.motDePasse).length < MDP_MINIMUM) e.motDePasse = t('ins.err_mdp');
     if (Object.keys(e).length) { setErreurs(e); return; }
@@ -103,7 +108,7 @@ export default function Inscription() {
     try {
       const res = await inscription({
         nom_complet: champs.nom_complet.trim(), email: champs.email, motDePasse: champs.motDePasse,
-        telephone: champs.telephone, pays: champs.pays, region: champs.region, ville, adresse: champs.adresse.trim(),
+        telephone: normaliserTelephone(champs.telephone, champs.pays), pays: champs.pays, region: champs.region, ville, adresse: champs.adresse.trim(),
         sexe: champs.sexe, type_document: champs.type_document, numero_document: numero,
         code_parrainage: champs.code_parrainage, date_naissance: n.iso, langue,
       });
@@ -115,11 +120,15 @@ export default function Inscription() {
       router.replace('/(onglets)');
     } catch (err) {
       const code = err && err.code;
-      if (code === 'email-existe') setErreurs({ email: t('in.email_existe') });
+      // Adresse ou numéro peut-être déjà pris (outils/supabase-comptes-uniques.sql du site) : la base
+      // refuse le profil, GoTrue ne dit que « Database error saving new user ». La même réponse neutre
+      // que le site, qui ne dit jamais lequel des deux est pris. La date de naissance, elle, est
+      // vérifiée avant l'envoi : ce refus-là n'arrive que si quelqu'un contourne le formulaire.
+      if (code === 'email-existe' || /Database error saving new user|ACCOUNT_MAYBE_EXISTS/i.test(String(err && err.message))) {
+        setCompteExiste(true);
+      }
       else if (code === 'email-invalide') setErreurs({ email: t('in.email_invalide') });
       else if (code === 'mot-de-passe-court' || code === 'weak_password') setErreurs({ motDePasse: t('in.mdp_court') });
-      // La base a refusé la création du profil (date absente ou invalide) : GoTrue n'en dit pas plus
-      else if (/Database error saving new user/i.test(String(err && err.message))) setErreurs({ naissance: t('nz.refusee') });
       else {
         const c = classer(err);
         setMessage({ type: 'erreur', texte: t('err.' + (['reseau', 'delai', 'serveur'].indexOf(c.type) >= 0 ? c.type : 'inconnue')) });
@@ -218,6 +227,22 @@ export default function Inscription() {
               backgroundColor: message.type === 'ok' ? 'rgba(14,159,110,0.08)' : 'rgba(192,57,43,0.07)' }}>
             <Feather name={message.type === 'ok' ? 'mail' : 'alert-circle'} size={18} color={message.type === 'ok' ? couleurs.vert : couleurs.rouge} />
             <Texte taille={13.5} style={{ flex: 1, lineHeight: 19 }}>{message.texte}</Texte>
+          </View>
+        ) : null}
+
+        {compteExiste ? (
+          <View accessibilityLiveRegion="polite" testID="in-compte-existe"
+            style={{ gap: 10, padding: 13, borderRadius: 14, backgroundColor: 'rgba(192,57,43,0.07)' }}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Feather name="alert-circle" size={18} color={couleurs.rouge} />
+              <Texte taille={13.5} style={{ flex: 1, lineHeight: 19 }}>{t('in.compte_existe')}</Texte>
+            </View>
+            <Bouton titre={t('cx.connexion')} icone="log-in" testID="in-existe-connexion"
+              onPress={() => router.replace({ pathname: '/connexion', params: { email: champs.email.trim() } })} />
+            <Bouton titre={t('in.recuperer')} icone="key" variante="secondaire" testID="in-existe-recuperer"
+              onPress={() => router.replace({ pathname: '/connexion', params: { email: champs.email.trim(), oubli: '1' } })} />
+            <Bouton titre={t('in.contacter')} icone="message-circle" variante="secondaire" testID="in-existe-contact"
+              onPress={() => Linking.openURL(`https://wa.me/${config.whatsapp}`).catch(() => {})} />
           </View>
         ) : null}
 

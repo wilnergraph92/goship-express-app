@@ -79,6 +79,7 @@ function Aiguillage() {
       <Stack.Screen name="historicite" />
       <Stack.Screen name="messages" />
       <Stack.Screen name="profil" />
+      <Stack.Screen name="telephone" />
       <Stack.Screen name="paiement" />
       <Stack.Screen name="scanner" options={{ presentation: 'modal' }} />
     </Stack>
