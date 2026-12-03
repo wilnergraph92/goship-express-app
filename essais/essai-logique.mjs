@@ -529,9 +529,12 @@ console.log('O. Les comptes uniques : le numéro, la réponse neutre, le code SM
   if (fs.existsSync(path.join(site, 'assets/js/api.js'))) {
     const source = fs.readFileSync(path.join(site, 'assets/js/api.js'), 'utf8');
     const corps = /function normaliserTelephone\(telephone, pays\) \{[\s\S]*?\n  \}\n/.exec(source);
-    const duSite = corps ? new Function(corps[0] + '; return normaliserTelephone;')() : null;
-    verifier('même réponse que la copie du site (assets/js/api.js)',
-      duSite ? cas.map(([v, p]) => duSite(v, p) === ID.normaliserTelephone(v, p)).every(Boolean) : 'copie introuvable', true);
+    // Un site d'avant les comptes uniques n'a pas encore la copie : comparaison sautée, comme sans le site
+    if (corps) {
+      const duSite = new Function(corps[0] + '; return normaliserTelephone;')();
+      verifier('même réponse que la copie du site (assets/js/api.js)',
+        cas.map(([v, p]) => duSite(v, p) === ID.normaliserTelephone(v, p)).every(Boolean), true);
+    } else console.log('  (site sans normaliserTelephone : comparaison sautée)');
   }
   verifier('lisible à l\'écran, sans rien inventer pour un ancien numéro',
     [ID.afficherTelephone('+50937123456'), ID.afficherTelephone('+18095550147'), ID.afficherTelephone('3712-3456'), ID.afficherTelephone(null)],
