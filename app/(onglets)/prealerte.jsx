@@ -127,7 +127,7 @@ export default function PreAlerte() {
       // La clé reste : « Réessayer » renverra le MÊME envoi (si le premier est arrivé
       // malgré le délai dépassé, la base le rendra au lieu d'en créer un second)
       setMessage({ type: 'erreur', texte: messageErreur(e, t), reessai: ['reseau', 'delai', 'serveur'].indexOf(c.type) >= 0,
-                   profil: c.code === 'PROFILE_INCOMPLETE' });
+                   profil: c.code === 'PROFILE_INCOMPLETE', telephone: c.code === 'PHONE_NOT_VERIFIED' });
     } finally {
       envoiEnCours.current = false;
       setOccupe(false);
@@ -285,6 +285,11 @@ export default function PreAlerte() {
         {message && message.profil ? (
           <Bouton titre={t('pf.completer_bouton')} icone="user-check" variante="secondaire"
             onPress={() => router.push('/profil')} testID="pa-completer-profil" />
+        ) : null}
+        {/* Numéro pas encore confirmé (réglage « confirmation obligatoire » des comptes récents) */}
+        {message && message.telephone ? (
+          <Bouton titre={t('tel.verifier')} icone="smartphone" variante="secondaire"
+            onPress={() => router.push('/telephone')} testID="pa-confirmer-telephone" />
         ) : null}
 
         <Bouton titre={message && message.reessai ? t('gen.reessayer') : t('pa.envoyer')}
