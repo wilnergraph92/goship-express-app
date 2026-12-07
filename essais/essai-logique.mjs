@@ -207,6 +207,11 @@ console.log('G. Mise en forme (lib/format.js)');
   verifier('« aujourd\'hui » sans majuscule au milieu d\'une phrase', [F.dateRelative(maintenant, 'fr').split(' ')[0], F.dateRelative(maintenant, 'fr', true).split(' ')[0]],
     ["Aujourd'hui", "aujourd'hui"]);
   verifier('une date chiffrée reste telle quelle', F.dateRelative('2026-01-05T15:00:00Z', 'fr', true).slice(0, 10), '05/01/2026');
+  verifier('page « Informations légales » du site dans la langue de l\'application',
+    ['fr', 'en', 'es', 'ht', 'de'].map((l) => F.pageDuSite('https://goshipexpress.net/', 'legal-information', l)),
+    ['https://goshipexpress.net/legal-information', 'https://goshipexpress.net/en/legal-information', 'https://goshipexpress.net/es/legal-information',
+     'https://goshipexpress.net/ht/legal-information', 'https://goshipexpress.net/legal-information']);
+  verifier('adresse du site sans barre finale', F.pageDuSite('https://goshipexpress.net', 'legal-information', 'en'), 'https://goshipexpress.net/en/legal-information');
 }
 
 console.log('H. Continuer avec Google (lib/connexion-sociale.js)');
