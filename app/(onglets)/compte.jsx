@@ -16,6 +16,7 @@ import { useLangue, LANGUES } from '../../lib/i18n';
 import { useSession, poserAvisConnexion } from '../../lib/session';
 import { majProfil, supprimerMonCompte } from '../../lib/api';
 import { messageErreur } from '../../lib/erreurs';
+import { pageDuSite } from '../../lib/format';
 import { activerNotifications, etatNotifications, surEtatNotifications } from '../../lib/notifications';
 
 // « 1.0.0 (3) » : la version affichée dans les boutiques, et le numéro de build
@@ -181,6 +182,10 @@ export default function Compte() {
             onPress={() => Linking.openURL(`https://wa.me/${config.whatsapp}`).catch(() => {})}
           />
           <Ligne icone="shield" titre={t('cp.confidentialite')} onPress={() => Linking.openURL(config.siteUrl + 'confidentialite.html').catch(() => {})} />
+          {/* Informations légales et certificats de la société : page publique du site, dans la
+              langue choisie ici (demande du propriétaire du 07/12/2026). */}
+          <Ligne icone="file-text" titre={t('cp.legal')} id="compte-legal"
+            onPress={() => Linking.openURL(pageDuSite(config.siteUrl, 'legal-information', langue)).catch(() => {})} />
           <Ligne icone="user-x" titre={t('cp.supprimer')} danger ouvert={supprimer} id="compte-supprimer" dernier
             onPress={() => { setSupprimer((v) => !v); setRefusSuppression(''); setConfirmer(false); }} />
         </View>
