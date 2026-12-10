@@ -10,7 +10,7 @@
 // « Supprimer cet achat » efface l'annonce (comme l'ancienne liste des pré-alertes), jamais
 // le suivi chez le transporteur : le moteur l'arrête de lui-même, à sa fin naturelle.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, ScrollView, Pressable, RefreshControl, StyleSheet } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ import { PuceAchat, phraseAchat } from '../../components/achat';
 import { useLangue } from '../../lib/i18n';
 import { useDonnees } from '../../lib/useDonnees';
 import { mesSuivis, supprimerPrealerte } from '../../lib/api';
+import { noter } from '../../lib/usage';
 import { messageErreur } from '../../lib/erreurs';
 import { dateCourte, dateRelative, libelleService, montant } from '../../lib/format';
 import { etatAchat, phraseStatut, titreAchat, depuis, dateSeule } from '../../lib/suivi-externe';
@@ -44,6 +45,10 @@ export default function DetailAchat() {
     }
     return a;
   }, [id]);
+
+  // Mesure de l'usage : le suivi d'un achat consulté (comme « Mon compte » sur le site)
+  const vu = !!achat;
+  useEffect(() => { if (vu) noter('tracking_viewed', { ecran: 'suivi' }); }, [vu, id]);
 
   async function supprimer() {
     setOccupe(true);

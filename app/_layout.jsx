@@ -27,6 +27,7 @@ import { FournisseurLangue, useLangue } from '../lib/i18n';
 import { FournisseurSession, useSession } from '../lib/session';
 import { activerNotifications, useOuvertureParNotification, useSuiviJeton } from '../lib/notifications';
 import { couleurs } from '../lib/theme';
+import { demarrerMesure, definirEquipe } from '../lib/usage';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -35,7 +36,7 @@ const PUBLICS = ['connexion', 'inscription'];
 const DESTINATION = /^\/(colis\/[0-9a-f-]{36}|suivi|facture\/[0-9a-f-]{36}|agences|adresse|avantages|historicite|colis|factures|prealerte|compte)$/i;
 
 function Aiguillage() {
-  const { pret, connecte } = useSession();
+  const { pret, connecte, equipe } = useSession();
   const { langue } = useLangue();
   const segments = useSegments();
   const chemin = usePathname();
@@ -43,6 +44,10 @@ function Aiguillage() {
   const apresConnexion = useRef(null);
 
   useOuvertureParNotification(connecte);
+
+  // Mesure de l'usage (lib/usage.js) : une fois la session connue ; l'équipe n'est pas mesurée
+  useEffect(() => { if (pret) demarrerMesure(); }, [pret]);
+  useEffect(() => { definirEquipe(equipe); }, [equipe]);
   useSuiviJeton(connecte, langue);
 
   useEffect(() => {

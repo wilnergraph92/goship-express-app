@@ -1,6 +1,6 @@
 // Création d'un compte client (le code GSE est attribué automatiquement par la base).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, ScrollView, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -12,6 +12,7 @@ import { useSession, MDP_MINIMUM, emailValide } from '../lib/session';
 import { classer } from '../lib/erreurs';
 import { lireNaissance, MESSAGE_NAISSANCE } from '../lib/naissance';
 import BoutonGoogle from '../components/BoutonGoogle';
+import { noter, noterRetourGoogle } from '../lib/usage';
 import { normaliserCodeParrain } from '../lib/programmes';
 import { REGIONS, ETATS_US } from '../lib/lieux';
 import { SEXES, DOCUMENTS, numeroDocument, TELEPHONE_EXEMPLE, nomComplet, telephoneValide } from '../lib/identite';
@@ -37,6 +38,9 @@ const trier = (liste) => liste.slice().sort((a, b) => a.localeCompare(b, 'fr'));
 export default function Inscription() {
   const { t, langue } = useLangue();
   const { inscription, fournisseurs, connexionAvec } = useSession();
+
+  // Mesure de l'usage : l'écran d'inscription ouvert (permis sans compte)
+  useEffect(() => { noter('registration_started'); }, []);
 
   // Les mêmes champs, dans le même ordre que le formulaire du site : tout est obligatoire sauf le parrain
   const [champs, setChamps] = useState({
@@ -112,6 +116,8 @@ export default function Inscription() {
         setMessage({ type: 'ok', texte: t('in.confirmez') });
         return;
       }
+      // Compte créé avec sa session : l'inscription est rattachée à cette plateforme
+      noter('registration_completed', { methode: 'email' });
       router.replace('/(onglets)');
     } catch (err) {
       const code = err && err.code;
@@ -137,6 +143,7 @@ export default function Inscription() {
     setMessage(null);
     try {
       await connexionAvec('google');
+      noterRetourGoogle();
       router.replace('/(onglets)');
     } catch (e) {
       if (e && e.code === 'connexion-annulee') setMessage({ type: 'erreur', texte: t('cx.google_annule') });

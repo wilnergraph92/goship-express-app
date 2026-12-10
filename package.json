@@ -1,6 +1,6 @@
 {
   "name": "goship-express",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/archivo": "^0.4.2",
@@ -44,6 +44,7 @@
     "essai": "node essais/essai-logique.mjs",
     "construire:essai": "EXPO_PUBLIC_GOSHIP_ENV=essai EXPO_PUBLIC_SUPABASE_URL=${GOSHIP_URL_ESSAI:-http://localhost:54321} expo export --clear --platform web --output-dir dist-essai && node essais/controle-paquet.mjs dist-essai essai",
     "essai:web": "npm run construire:essai && node essais/essai-web.mjs",
+    "essai:usage": "node essais/essai-usage-web.mjs",
     "controle:production": "EXPO_PUBLIC_GOSHIP_ENV=production expo export --clear --platform android --platform ios --output-dir dist && node essais/controle-paquet.mjs dist production"
   },
   "private": true,

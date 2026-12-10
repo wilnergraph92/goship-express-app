@@ -64,6 +64,15 @@ export default {
     telephone: '786 525-2944',
   },
 
+  // Mesure de l'usage (App Intelligence) : de courts signaux d'usage envoyés à la base,
+  // jamais le contenu d'un écran (lib/usage.js). Le client l'éteint dans Compte > Mesure
+  // de l'usage. Rien ne part tant que la base n'a pas reçu outils/supabase-app-intelligence.sql
+  // (dépôt du site) : le premier envoi le découvre et l'application n'insiste pas. À
+  // construire pour les boutiques seulement après la mise à jour de leurs formulaires de
+  // confidentialité (docs/app-intelligence/D9-CONFIDENTIALITE.md du dépôt du site, § 5).
+  // Mettez false pour ne rien envoyer et cacher l'interrupteur.
+  mesureUsage: true,
+
   // Ce que voient les clients. Les factures, leurs paiements et le solde viennent de la
   // base (mes_factures, mon_resume), comme dans l'espace client du site. Mettez
   // « factures: false » pour cacher l'onglet Factures et l'écran de paiement.

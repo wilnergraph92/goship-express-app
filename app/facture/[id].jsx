@@ -3,6 +3,7 @@
 // c'est l'équipe qui enregistre le paiement reçu, jamais l'application.
 
 import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import { useEffect } from 'react';
 import { Redirect, useLocalSearchParams, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import config from '../../config';
@@ -12,6 +13,7 @@ import { Titre, Texte, Mono, Etiquette, Bouton, Chargement, EtatErreur } from '.
 import { useLangue } from '../../lib/i18n';
 import { useDonnees } from '../../lib/useDonnees';
 import { mesFactures, factureOuverte } from '../../lib/api';
+import { noter } from '../../lib/usage';
 import { dateCourte, montant, poids } from '../../lib/format';
 
 export default function DetailFacture() {
@@ -34,6 +36,10 @@ function Detail() {
     }
     return trouvee;
   }, [id]);
+
+  // Mesure de l'usage : une facture ouverte (rien de ses montants)
+  const vue = !!f;
+  useEffect(() => { if (vue) noter('invoice_viewed', { ecran: 'detail' }); }, [vue, id]);
 
   const etat = f ? (f.statut === 'annulee' ? 'annulee' : (f.etat || f.statut)) : 'a_payer';
   const c = COULEURS_ETAT[etat] || COULEURS_ETAT.a_payer;

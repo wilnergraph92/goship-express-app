@@ -11,6 +11,7 @@ import { useLangue } from '../lib/i18n';
 import { useSession, prendreAvisConnexion } from '../lib/session';
 import { classer } from '../lib/erreurs';
 import BoutonGoogle from '../components/BoutonGoogle';
+import { noter, noterRetourGoogle } from '../lib/usage';
 
 // Ce que l'écran dit d'un refus de connexion
 function raison(e, t) {
@@ -44,6 +45,7 @@ export default function Connexion() {
     setMessage(null);
     try {
       await connexion(email, motDePasse);
+      noter('login_completed', { methode: 'email' });
       router.replace('/(onglets)');
     } catch (e) {
       setMessage({ type: 'erreur', texte: raison(e, t) });
@@ -60,6 +62,7 @@ export default function Connexion() {
     setMessage(null);
     try {
       await connexionAvec('google');
+      noterRetourGoogle();
       router.replace('/(onglets)');
     } catch (e) {
       if (e && e.code === 'connexion-annulee') setMessage({ type: 'info', texte: t('cx.google_annule') });
