@@ -74,6 +74,9 @@ jobs:
       - name: L'application de bout en bout (navigateur)
         run: npm run essai:web
         env: { GOSHIP_CAPTURES: '1' }
+      - name: La mesure de l'usage (navigateur, ce que la base reçoit)
+        run: npm run essai:usage
+        env: { GOSHIP_CAPTURES: '1' }
       - name: Code des applications de production (bonne base, aucun secret)
         run: npm run controle:production
       - uses: actions/upload-artifact@v4

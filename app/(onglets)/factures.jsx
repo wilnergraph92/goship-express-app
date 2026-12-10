@@ -17,6 +17,7 @@ import { useLangue } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useDonnees } from '../../lib/useDonnees';
 import { mesFactures, monResume, factureOuverte, surveiller } from '../../lib/api';
+import { noter } from '../../lib/usage';
 import { dateCourte, montant } from '../../lib/format';
 
 export default function Factures() {
@@ -41,6 +42,10 @@ function ListeFactures() {
     recharger();
   }, [recharger]));
   useEffect(() => surveiller(profil?.id, recharger), [profil?.id, recharger]);
+  // Mesure de l'usage : la liste des factures à l'écran, chaque fois que l'onglet revient
+  // (lib/usage.js ne note pas deux fois en 30 secondes)
+  const chargees = !!donnees;
+  useFocusEffect(useCallback(() => { if (chargees) noter('invoice_viewed', { ecran: 'liste' }); }, [chargees]));
 
   const factures = donnees ? donnees.factures : [];
   const totaux = donnees ? donnees.totaux : null;

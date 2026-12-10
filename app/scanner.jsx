@@ -8,7 +8,7 @@
 // Ce n'est PAS le poste de scan de l'équipe (lecteur USB/Bluetooth du tableau de bord) :
 // ici, rien ne change le statut d'un colis ; on ne fait que retrouver ou noter un numéro.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Pressable, Linking, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -18,6 +18,7 @@ import { couleurs } from '../lib/theme';
 import { Titre, Texte, Bouton, Chargement } from '../components/ui';
 import { useLangue } from '../lib/i18n';
 import { analyser, FORMATS } from '../lib/scan';
+import { noter } from '../lib/usage';
 
 // Le même code lu plusieurs fois de suite n'est traité qu'une fois
 const PAUSE_MS = 2500;
@@ -32,6 +33,9 @@ export default function Scanner() {
   const [cameraKo, setCameraKo] = useState(false);
   const fini = useRef(false);
   const dernier = useRef({ code: '', quand: 0 });
+
+  // Mesure de l'usage : l'écran de scan ouvert (jamais ce qui est lu)
+  useEffect(() => { noter('scanner_opened'); }, []);
 
   function lu(brut) {
     if (fini.current) return;

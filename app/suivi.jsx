@@ -21,6 +21,7 @@ import { FriseLegendee } from '../components/colis';
 import { useLangue } from '../lib/i18n';
 import { useDonnees } from '../lib/useDonnees';
 import { trouverMonColis, suivreColis } from '../lib/api';
+import { noter } from '../lib/usage';
 import { dateRelative, libelleStatut, libelleService } from '../lib/format';
 import { natureNumero, ressembleSuiviTransporteur } from '../lib/suivi-externe';
 
@@ -42,6 +43,8 @@ export default function Suivi() {
 
   useEffect(() => {
     if (donnees && donnees.mien) router.replace('/colis/' + donnees.mien.id);
+    // Mesure de l'usage : l'écran de suivi consulté (jamais le numéro cherché)
+    else if (donnees) noter('tracking_viewed', { ecran: 'suivi' });
   }, [donnees]);
 
   const p = donnees && donnees.publique;

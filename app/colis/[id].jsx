@@ -22,6 +22,7 @@ import { useLangue } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useDonnees } from '../../lib/useDonnees';
 import { unColis, surveiller } from '../../lib/api';
+import { noter } from '../../lib/usage';
 import { dateRelative, libelleStatut, libelleService, destinationLisible, poids } from '../../lib/format';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,6 +52,9 @@ export default function DetailColis() {
   }, [id]);
 
   useEffect(() => surveiller(profil?.id, recharger), [profil?.id, recharger]);
+  // Mesure de l'usage : un colis ouvert (une fois par visite ; rien de ce qu'il contient)
+  const vu = !!colis;
+  useEffect(() => { if (vu) noter('tracking_viewed', { ecran: 'colis' }); }, [vu, id]);
 
   const s = colis ? (STATUTS[colis.statut] || STATUTS.recu) : STATUTS.recu;
   // Les étapes, de la plus récente à la plus ancienne

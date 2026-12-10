@@ -30,6 +30,7 @@ import { useLangue } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useDonnees } from '../../lib/useDonnees';
 import { creerPrealerte, mesSuivis, nouvelleCle } from '../../lib/api';
+import { noter } from '../../lib/usage';
 import { classer, messageErreur } from '../../lib/erreurs';
 import { verifierPrealerte } from '../../lib/validation';
 import { profilIncomplet } from '../../lib/connexion-sociale';
@@ -107,7 +108,9 @@ export default function PreAlerte() {
     setMessage(null);
     if (!cleEnvoi.current) cleEnvoi.current = nouvelleCle();
     try {
-      await creerPrealerte(v.propre, cleEnvoi.current);
+      const creee = await creerPrealerte(v.propre, cleEnvoi.current);
+      // Mesure de l'usage : l'identifiant rendu par la base, pas une répétition du même envoi
+      if (creee && creee.id && !creee.deja) noter('prealert_created', { prealerte_id: creee.id });
       // Confirmée par la base : maintenant seulement, on le dit
       cleEnvoi.current = null;
       setChamps(VIDE);

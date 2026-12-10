@@ -67,7 +67,8 @@ async function main() {
   const requetes = [];
   const erreursPage = [];
   await contexte.route(/supabase\.co/, (r) => { production.push(r.request().url()); return r.abort(); });
-  page.on('request', (r) => { if (r.url().startsWith(BASE + '/rest/')) requetes.push(r.method() + ' ' + r.url().slice(BASE.length)); });
+  // Les signaux d'usage (lib/usage.js, éprouvés par essai-usage-web.mjs) ne sont pas des requêtes de données
+  page.on('request', (r) => { if (r.url().startsWith(BASE + '/rest/') && !r.url().includes('/rpc/enregistrer_evenements_app')) requetes.push(r.method() + ' ' + r.url().slice(BASE.length)); });
   page.on('pageerror', (e) => erreursPage.push(e.message));
 
   const id = (t) => page.getByTestId(t);
@@ -696,7 +697,7 @@ async function main() {
   await id('compte-legal').click();
   await attendre(150);
   verifier('« Informations légales » ouvre la page publique du site, en français', liensReseaux, ['https://goshipexpress.net/legal-information']);
-  verifier('version affichée', ((await texte('compte-version')).match(/Version [\d.]+(?: \(\d+\))?/) || [''])[0], 'Version 1.0.1');
+  verifier('version affichée', ((await texte('compte-version')).match(/Version [\d.]+(?: \(\d+\))?/) || [''])[0], 'Version 1.0.2');
   await page.getByText('Langue').click();
   await id('langue-ht').click();
   await attendre(500);

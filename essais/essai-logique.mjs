@@ -114,7 +114,7 @@ verifier('aucun texte en dur « [à définir] » montré aux clients', Object.va
 console.log('E. Configuration et sécurité');
 const app = JSON.parse(lire('app.json')).expo;
 verifier('identifiants stables', [app.ios.bundleIdentifier, app.android.package, app.scheme], ['com.goshipexpress.app', 'com.goshipexpress.app', 'goshipexpress']);
-verifier('version et numéros de build', [app.version, typeof app.ios.buildNumber, typeof app.android.versionCode], ['1.0.1', 'string', 'number']);
+verifier('version et numéros de build', [app.version, typeof app.ios.buildNumber, typeof app.android.versionCode], ['1.0.2', 'string', 'number']);
 verifier('micro, superposition et stockage refusés sur Android', ['RECORD_AUDIO', 'SYSTEM_ALERT_WINDOW', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE']
   .every((p) => app.android.blockedPermissions.includes('android.permission.' + p)), true);
 const camera = app.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-camera')[1];
@@ -513,6 +513,92 @@ console.log('N. Mes colis en route : lire la réponse de la base (lib/suivi-exte
     /supabase|rpc\(|from\(|insert|update/.test(lire('lib/suivi-externe.js').replace(/\/\/.*$/gm, '')), false);
   verifier('une notification d\'un transporteur ouvre « Mes achats »',
     lire('lib/notifications.js').includes("'/(onglets)/prealerte?vue=liste'"), true);
+}
+
+console.log('O. Mesure de l\'usage : les règles (lib/usage-regles.js), le branchement (lib/usage.js)');
+{
+  const U = await module_('lib/usage-regles.js');
+  const migration = path.join(site, 'outils', 'supabase-app-intelligence.sql');
+  if (fs.existsSync(migration)) {
+    // Le catalogue est la copie de app_proprietes_permises : mêmes événements, mêmes propriétés
+    const sql = fs.readFileSync(migration, 'utf8');
+    const bloc = sql.slice(sql.indexOf('create or replace function public.app_proprietes_permises'));
+    const base = {};
+    for (const m of bloc.slice(0, bloc.indexOf('$$;')).matchAll(/when '([a-z_]+)'\s+then '(\{[^']*\})'/g)) base[m[1]] = Object.keys(JSON.parse(m[2])).sort();
+    const ici = {};
+    Object.keys(U.CATALOGUE).forEach((k) => { ici[k] = Object.keys(U.CATALOGUE[k]).sort(); });
+    verifier('catalogue identique à la base (app_proprietes_permises)', ici, base);
+    const anonymes = /select p_nom in \(([^)]*)\)/.exec(sql.slice(sql.indexOf('app_evenement_anonyme_permis')))[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+    verifier('événements sans compte identiques à la base', U.ANONYMES, anonymes);
+  } else {
+    console.log('  (site absent : comparaison avec la migration sautée — GOSHIP_SITE=chemin du dépôt du site)');
+  }
+  verifier('propriétés : seules celles de la liste, valeurs permises seulement', [
+    U.proprietesPermises('app_opened', { froid: true, ecran: 'colis' }),
+    U.proprietesPermises('app_opened', { froid: 'oui' }),
+    U.proprietesPermises('tracking_viewed', { ecran: 'colis', numero: 'GSE-1001-HT' }),
+    U.proprietesPermises('tracking_viewed', { ecran: 'autre' }),
+    U.proprietesPermises('prealert_created', { prealerte_id: 'AAAAAAAA-1111-4111-8111-111111111111' }),
+    U.proprietesPermises('prealert_created', { prealerte_id: 'pas-un-uuid' }),
+    U.proprietesPermises('notification_opened', { type: 'colis_recu' }),
+    U.proprietesPermises('notification_opened', { type: 'Colis reçu à Miami !' }),
+    U.proprietesPermises('evenement_invente', {}),
+  ], [{ froid: true }, {}, { ecran: 'colis' }, {}, { prealerte_id: 'aaaaaaaa-1111-4111-8111-111111111111' }, {}, { type: 'colis_recu' }, {}, null]);
+  const id = U.uuid();
+  verifier('numéro d\'installation : UUID v4 tiré au hasard', [U.uuidValide(id), id[14], U.uuid() !== id], [true, '4', true]);
+  verifier('plateforme : Android, iOS ; navigateur seulement sur la base d\'essai',
+    [U.plateforme('android', 'production'), U.plateforme('ios', 'production'), U.plateforme('web', 'essai'), U.plateforme('web', 'production'), U.plateforme('windows', 'production')],
+    ['android', 'ios', 'web', null, null]);
+  const t0 = Date.parse('2026-12-10T12:00:00Z');
+  const ev = (nom, compte, il_y_a = 0, autre = {}) => ({ id: U.uuid(), nom, survenu_le: new Date(t0 - il_y_a).toISOString(), proprietes: {}, compte, ...autre });
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  verifier('file : entrées abîmées, inconnues ou de plus de 7 jours écartées', U.nettoyerFile([
+    ev('app_opened', null), ev('app_opened', null, 8 * 24 * 3600 * 1000), ev('inconnu', null), { nom: 'app_opened' }, null, ev('app_opened', 'pas-un-compte'), ev('scanner_opened', A),
+  ], t0).map((e) => e.nom + ':' + e.compte), ['app_opened:null', 'scanner_opened:' + A]);
+  verifier('file : 50 au plus, les plus récentes', U.nettoyerFile(Array.from({ length: 60 }, (_, i) => ev('app_opened', null, (60 - i) * 1000)), t0).length, 50);
+  const melange = [ev('app_opened', null), ev('scanner_opened', A), ev('invoice_viewed', B), ev('tracking_viewed', A)];
+  verifier('un lot ne part qu\'avec la session qui l\'a noté (les autres sont jetés)',
+    [U.lotPour(melange, A).lot.map((e) => e.nom), U.lotPour(melange, A).jetes, U.lotPour(melange, null).lot.map((e) => e.nom)],
+    [['scanner_opened', 'tracking_viewed'], 2, ['app_opened']]);
+  verifier('lot de 50 au plus, le reste ensuite', [U.lotPour(Array.from({ length: 70 }, () => ev('app_opened', A)), A).lot.length, U.lotPour(Array.from({ length: 70 }, () => ev('app_opened', A)), A).reste.length], [50, 20]);
+  const corps = U.corpsDuLot(id, 'android', '1.0.2-une-version-bien-trop-longue', [ev('scanner_opened', A)]);
+  verifier('le lot envoyé : la forme de la base, sans le compte', [Object.keys(corps), Object.keys(corps.evenements[0]), corps.version_app.length, JSON.stringify(corps).includes(A)],
+    [['installation_id', 'plateforme', 'version_app', 'evenements'], ['id', 'nom', 'survenu_le', 'proprietes'], 20, false]);
+  verifier('après l\'envoi : envoyé, gardé (réseau), base sans la fonction, autre plateforme, refus', [
+    U.issueEnvoi(null), U.issueEnvoi({ type: 'reseau', code: 'RESEAU' }), U.issueEnvoi({ type: 'delai', code: 'DELAI' }), U.issueEnvoi({ type: 'serveur', code: 'SERVEUR' }),
+    U.issueEnvoi({ type: 'introuvable', code: 'INTROUVABLE' }, 'PGRST202'),
+    U.issueEnvoi({ type: 'metier', code: 'INSTALLATION_PLATFORM_MISMATCH' }), U.issueEnvoi({ type: 'metier', code: 'BATCH_TOO_LARGE' }), U.issueEnvoi({ type: 'refus', code: 'REFUS' }),
+  ], ['envoye', 'garder', 'garder', 'garder', 'absente', 'installation', 'jeter', 'jeter']);
+  const derniers = { [U.cleDoublon('invoice_viewed', { ecran: 'liste' })]: t0 };
+  verifier('le même événement n\'est pas noté deux fois en 30 secondes', [
+    U.estDoublon(derniers, U.cleDoublon('invoice_viewed', { ecran: 'liste' }), t0 + 10000),
+    U.estDoublon(derniers, U.cleDoublon('invoice_viewed', { ecran: 'liste' }), t0 + 31000),
+    U.estDoublon(derniers, U.cleDoublon('invoice_viewed', { ecran: 'detail' }), t0 + 10000),
+  ], [true, false, false]);
+  verifier('session après plus de 30 min dehors ; ouverture au plus toutes les 30 s', [
+    U.nouvelleSession(null, t0), U.nouvelleSession(t0 - 29 * 60000, t0), U.nouvelleSession(t0 - 31 * 60000, t0),
+    U.ouvertureACompter(0, t0), U.ouvertureACompter(t0 - 10000, t0), U.ouvertureACompter(t0 - 30000, t0),
+  ], [true, false, true, true, false, true]);
+  verifier('Google : compte tout neuf = inscription, ancien = connexion', [
+    U.evenementGoogle(new Date(t0 - 60000).toISOString(), t0), U.evenementGoogle('2026-01-01T00:00:00Z', t0), U.evenementGoogle(undefined, t0),
+  ], ['registration_completed', 'login_completed', 'login_completed']);
+  const usage = lire('lib/usage.js');
+  verifier('rien ne part sans config.mesureUsage, ni éteinte, ni depuis l\'équipe',
+    [/config\.mesureUsage === true/.test(usage), /choix && !equipe && !absente/.test(usage)], [true, true]);
+  verifier('numéro d\'installation dans le coffre du téléphone ; aucun identifiant du téléphone ni publicitaire',
+    [/SecureStore\.setItemAsync\(CLE_INSTALLATION/.test(usage), /expo-application|getAndroidId|advertising|IDFA|expo-device|Device\./i.test(usage.replace(/\/\/.*$/gm, ''))], [true, false]);
+  verifier('la file est vidée à la déconnexion et quand la mesure est éteinte', [/SIGNED_OUT[^\n]*oublier\(\)/.test(usage), /if \(!choix\) oublier\(\)/.test(usage)], [true, true]);
+  verifier('une seule porte vers la base : enregistrer_evenements_app (lib/api.js)',
+    [(lire('lib/api.js').match(/rpc\('enregistrer_evenements_app'/g) || []).length, /\.rpc\(|\.from\(/.test(usage)], [1, false]);
+  verifier('config : mesureUsage est un booléen', /\n  mesureUsage: (true|false),\n/.test(lire('config.js')), true);
+  // Chaque événement du catalogue est noté quelque part dans l'application
+  const app = ['app/_layout.jsx', 'app/connexion.jsx', 'app/inscription.jsx', 'app/(onglets)/prealerte.jsx', 'app/colis/[id].jsx', 'app/suivi.jsx',
+    'app/achat/[id].jsx', 'app/(onglets)/factures.jsx', 'app/facture/[id].jsx', 'app/scanner.jsx', 'lib/notifications.js', 'lib/usage.js'].map(lire).join('\n');
+  verifier('chaque événement du catalogue est noté par un écran',
+    Object.keys(U.CATALOGUE).filter((n) => !app.includes(`'${n}'`)), []);
+  verifier('l\'interrupteur « Mesure de l\'usage » est dans Compte, traduit dans les quatre langues',
+    [lire('app/(onglets)/compte.jsx').includes('compte-usage-choix'), ['cp.usage', 'cp.usage_choix', 'cp.usage_texte', 'cp.usage_allume', 'cp.usage_eteint', 'cp.usage_plus'].every((k) => lire('lib/i18n.js').includes(`'${k}'`))], [true, true]);
 }
 
 console.log(`${resultats.length} vérifications, ${resultats.filter(Boolean).length} réussies.`);

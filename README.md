@@ -31,6 +31,7 @@ Facture     → paiements (enregistrés par l'équipe) → solde (calculé par l
 13. [Construire : Android et iOS](#construire--android-et-ios)
 14. [Publier, mettre à jour, revenir en arrière](#publier-mettre-à-jour-revenir-en-arrière)
 15. [Données personnelles](#données-personnelles)
+    - [Mesure de l'usage](#mesure-de-lusage)
 16. [Ce qui manque avant la publication](#ce-qui-manque-avant-la-publication)
 17. [Dépannage](#dépannage)
 
@@ -62,6 +63,7 @@ session) et l'état local des écrans. Aucune base locale.
 | `lib/validation.js` | Vérifications de la pré-alerte avant l'envoi (la base revérifie) |
 | `lib/suivi-externe.js` | Mes colis en route : traduire les codes de la base en phrases, l'état d'une carte, filtres et recherche, numéro de commande (aucune décision, aucune requête) |
 | `lib/scan-parser.js` | **Copie à l'identique** du lecteur de codes du site (`assets/js/scan-parser.js`) |
+| `lib/usage.js`, `lib/usage-regles.js` | Mesure de l'usage (App Intelligence) : file d'attente, numéro d'installation, envoi par lots ; les règles, sans téléphone ni réseau |
 | `lib/notifications.js` | Jeton du téléphone, état réel des notifications, ouverture d'une notification |
 | `lib/i18n.js` | Textes en français, anglais, espagnol et créole (tous les écrans) |
 | `config.js` | Adresse de la base (par environnement), coordonnées, moyens de paiement, agences |
@@ -127,6 +129,7 @@ propre compte (`client_id`).
 | Factures, paiements, solde | `mes_factures()` (total, payé, solde, état, lignes, paiements) et `mon_resume()` |
 | Rôle | `mes_permissions()` (affichage seulement) |
 | Téléphone | `enregistrer_appareil()` ; à la déconnexion, suppression de son jeton |
+| Mesure de l'usage | `enregistrer_evenements_app()` : de courts signaux d'usage, par lots (voir [Mesure de l'usage](#mesure-de-lusage)) |
 | Supprimer mon compte (Compte) | `supprimer_mon_compte('SUPPRIMER')` : la base vide le profil, bloque la connexion, ferme les sessions ; refusé tant qu'un colis n'est pas livré ou qu'une facture reste à payer |
 
 Statuts : les huit statuts officiels du site (`recu`, `emballe`, `embarque`,
@@ -277,6 +280,7 @@ Aucun essai ne touche la vraie base.
 | `npm run essai` | lecteur de codes identique au site, validation, erreurs, journal sans secret, 4 langues complètes, configuration, aucun secret dans le dépôt |
 | `python3 outils/essais-services/essai-mobile.py` (dépôt du site) | les requêtes exactes de l'application sur un vrai PostgREST : isolation client A / B par l'API directe, visiteur, pré-alertes (validation, doublon, double appui, clé d'envoi), factures et solde, téléphones, 10 000 colis |
 | `npm run essai:web` | l'application de bout en bout (navigateur) sur la base d'essai : connexion, liens, accueil, pages, filtres, recherche, étapes, suivi, pré-alerte (double appui, réponse perdue, hors ligne), factures, isolation, hors ligne, panne, lenteur, session expirée, déconnexion, inscription, langue, accessibilité |
+| `npm run essai:usage` | la mesure de l'usage dans le navigateur, d'après ce que la base a reçu : avant et après la connexion, l'interrupteur de Compte, la déconnexion, un compte de l'équipe, une base sans la fonction, rien du contenu des écrans |
 | `npm run controle:production` | les paquets Android et iOS de production : vraie base, aucune adresse d'essai, aucun secret |
 | `essais/maestro/` (CI) | la **vraie application construite** sur émulateur Android et simulateur iOS : parcours client, session gardée après fermeture, liens profonds, pré-alerte, factures, déconnexion, caméra et notifications refusées |
 
@@ -328,7 +332,7 @@ depuis `main`.
 Profils (`eas.json`) : `development` (APK de débogage, simulateur), `preview`
 (distribution interne), `production` (boutiques). Tous sur la base de production.
 Les numéros de build sont tenus par EAS (`appVersionSource: remote`,
-`autoIncrement`) : jamais deux fois le même. La version affichée (`1.0.1`) se change dans
+`autoIncrement`) : jamais deux fois le même. La version affichée (`1.0.2`) se change dans
 `app.json` (`expo.version`) à chaque version publiée.
 
 Signature : EAS crée et garde la clé Android (keystore) et les certificats Apple. Il faut
@@ -383,9 +387,11 @@ Traitées par l'application (toutes dans Supabase, jamais ailleurs) : nom, e-mai
 téléphone, pays, ville, adresse de livraison, code client, colis (description, poids,
 magasin, suivi, étapes), pré-alertes (magasin, contenu, suivi, valeur), factures et
 paiements, jeton de notification du téléphone (et sa plateforme, sa langue), langue.
-Sur le téléphone : la session (coffre-fort) et la langue choisie ; rien d'autre.
+Sur le téléphone : la session et le numéro d'installation (coffre-fort), la langue choisie, le choix
+« Mesure de l'usage » et les signaux d'usage pas encore envoyés ; rien d'autre.
 Transmission : HTTPS vers Supabase ; notifications par le service d'Expo (Apple, Google).
-Aucune publicité, aucun suivi, aucune analyse d'usage, aucune localisation, aucun contact.
+Aucune publicité, aucun pistage publicitaire, aucune localisation, aucun contact, aucun outil de
+mesure tiers ; la mesure de l'usage va dans notre propre base (ci-dessous).
 Suppression : **Compte > Supprimer mon compte**, dans l'application (exigé par l'App
 Store et Google Play). La base efface nom, e-mail, téléphone et adresse, bloque la
 connexion pour toujours, ferme les sessions, efface les téléphones et les pré-alertes en
@@ -396,6 +402,39 @@ effacé à chaque déconnexion. La politique de confidentialité (`confidentiali
 jeton de notification et la caméra (scan, aucune image gardée) — à vérifier par GoShip
 Express. Pour les boutiques : « Data safety » (Play) et « App Privacy » (Apple) à remplir
 avec cette liste.
+
+### Mesure de l'usage
+
+App Intelligence (dépôt du site : `docs/app-intelligence/`, migration
+`outils/supabase-app-intelligence.sql`). L'application envoie à la base de courts signaux
+d'usage, par lots de 50 au plus, deux secondes après le dernier et dès qu'elle passe en
+arrière-plan : `app_opened` (premier plan, au plus un toutes les 30 s ; `froid` au
+démarrage), `session_started` (démarrage, ou retour après plus de 30 min), `registration_started`
+(écran d'inscription), `registration_completed` et `login_completed` (`email` ; `google` : un
+compte créé il y a moins de 10 min est une inscription), `prealert_created` (l'identifiant
+rendu par `creer_prealerte`), `tracking_viewed` (`colis` : un colis ouvert ; `suivi` : l'écran
+de suivi ou un achat annoncé), `invoice_viewed` (`liste`, `detail`), `scanner_opened`,
+`notification_opened` (son `type`). Rien du contenu des écrans : ni numéro, ni montant, ni
+texte saisi ; une propriété hors de la liste n'est jamais envoyée (`lib/usage-regles.js`, copie
+du catalogue de la base, comparée par `npm run essai`).
+
+- Numéro d'installation : un UUID v4 tiré au premier lancement, rangé dans le coffre-fort ;
+  aucun identifiant du téléphone ni publicitaire. Réinstaller en tire un nouveau.
+- Sans compte, seuls `app_opened`, `session_started` et `registration_started` partent. Un
+  événement ne part qu'avec la session qui l'a noté (sinon il est jeté) ; la file est vidée à
+  la déconnexion. Un compte de l'équipe n'est pas mesuré.
+- **Compte > Mesure de l'usage** : allumée d'office, éteinte d'un geste (décision D9-a du
+  propriétaire) ; éteinte, la file est vidée et plus rien ne part de ce téléphone.
+- `mesureUsage` dans `config.js` : `false` coupe tout et cache l'interrupteur. Une base qui n'a
+  pas encore la migration répond « fonction absente » au premier envoi : la file est jetée et
+  plus rien ne part jusqu'au prochain lancement, sans rien montrer au client.
+- Version **1.0.2** (décision D10 du propriétaire : la mesure arrive par une nouvelle version des
+  boutiques) : `runtimeVersion` suit la version, si bien qu'aucune mise à jour à distance ne la
+  porte aux téléphones en 1.0.1.
+- Avant de soumettre aux boutiques la version qui mesure : formulaires « Data safety » et
+  « App Privacy » mis à jour (`docs/app-intelligence/D9-CONFIDENTIALITE.md` § 5 du dépôt du
+  site), migration en production, section « Mesure de l'usage » de la politique de
+  confidentialité publiée le même jour (`mesureUsage` du site).
 
 ## Ce qui manque avant la publication
 

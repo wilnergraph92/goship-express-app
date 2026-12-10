@@ -2,7 +2,7 @@
 // aide, réseaux sociaux et déconnexion.
 
 import { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, Linking, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ScrollView, Pressable, Linking, ActivityIndicator, Switch, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -18,6 +18,7 @@ import { majProfil, supprimerMonCompte } from '../../lib/api';
 import { messageErreur } from '../../lib/erreurs';
 import { pageDuSite } from '../../lib/format';
 import { activerNotifications, etatNotifications, surEtatNotifications } from '../../lib/notifications';
+import { mesureDisponible, choixMesure, choisirMesure, surChoixMesure } from '../../lib/usage';
 
 // « 1.0.0 (3) » : la version affichée dans les boutiques, et le numéro de build
 function version() {
@@ -57,8 +58,17 @@ export default function Compte() {
   const [suppression, setSuppression] = useState(false);
   const [refusSuppression, setRefusSuppression] = useState('');
   const defilement = useRef(null);
+  // Mesure de l'usage (D9-a) : allumée d'office, éteinte d'un geste ; rien ne part plus de ce téléphone
+  const [mesure, setMesure] = useState(null);
 
   useEffect(() => surEtatNotifications(setNotif), []);
+  useEffect(() => {
+    if (!mesureDisponible()) return undefined;
+    let vivant = true;
+    choixMesure().then((v) => { if (vivant) setMesure(v); });
+    const fin = surChoixMesure((v) => { if (vivant) setMesure(v); });
+    return () => { vivant = false; fin(); };
+  }, []);
   // La question « Se déconnecter ? » s'ouvre à la place du bouton, en bas de la page : sur
   // un petit écran elle tomberait sous la barre d'onglets, on la fait venir sous les yeux
   useEffect(() => {
@@ -189,6 +199,30 @@ export default function Compte() {
           <Ligne icone="user-x" titre={t('cp.supprimer')} danger ouvert={supprimer} id="compte-supprimer" dernier
             onPress={() => { setSupprimer((v) => !v); setRefusSuppression(''); setConfirmer(false); }} />
         </View>
+
+        {mesure !== null ? (
+          <View style={[styles.liste, ombres.carte, { marginTop: 14, padding: 16, gap: 10 }]} testID="compte-usage">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+              <View style={styles.ligneRond}><Feather name="bar-chart-2" size={18} color={couleurs.texte} /></View>
+              <Texte gras taille={14.5} style={{ flex: 1 }}>{t('cp.usage')}</Texte>
+              <Switch
+                value={mesure}
+                onValueChange={(v) => { setMesure(v); choisirMesure(v); }}
+                trackColor={{ true: couleurs.accent }}
+                accessibilityLabel={t('cp.usage_choix')}
+                testID="compte-usage-choix"
+              />
+            </View>
+            <Texte doux taille={13} style={{ lineHeight: 19 }}>{t('cp.usage_texte')}</Texte>
+            <Texte taille={12.5} style={{ color: mesure ? couleurs.vert : couleurs.texteFaible }} testID="compte-usage-etat">
+              {t(mesure ? 'cp.usage_allume' : 'cp.usage_eteint')}
+            </Texte>
+            <Pressable onPress={() => Linking.openURL(pageDuSite(config.siteUrl, 'confidentialite', langue) + '#usage').catch(() => {})}
+              accessibilityRole="link" style={{ alignSelf: 'flex-start', paddingVertical: 4 }} testID="compte-usage-plus">
+              <Texte gras taille={13.5} style={{ color: couleurs.accent }}>{t('cp.usage_plus')}</Texte>
+            </Pressable>
+          </View>
+        ) : null}
 
         {supprimer ? (
           <View style={[styles.confirmer, styles.confirmerDanger, ombres.carte]} testID="compte-supprimer-question">
