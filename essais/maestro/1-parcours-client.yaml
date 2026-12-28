@@ -69,7 +69,9 @@ name: Parcours client
       id: assistant-message-vous
     timeout: 10000
 - hideKeyboard
-- back
+# Le bouton retour de l'en-tête, pas « back » : iOS n'a pas de retour système, Maestro n'y fait rien
+- tapOn:
+    id: retour
 - extendedWaitUntil:
     visible:
       id: stat-en-cours
