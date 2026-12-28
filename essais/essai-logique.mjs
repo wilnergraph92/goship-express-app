@@ -131,8 +131,9 @@ const eas = JSON.parse(lire('eas.json'));
 verifier('profils EAS : development, preview, production — tous sur la production', Object.keys(eas.build).map((p) => eas.build[p].env.EXPO_PUBLIC_GOSHIP_ENV),
   ['production', 'production', 'production']);
 verifier('numéros de build gérés par EAS, toujours croissants', [eas.cli.appVersionSource, eas.build.production.autoIncrement], ['remote', true]);
-// (ce fichier-ci est exclu : il contient exprès de faux exemples, pour éprouver le journal)
-const tout = fichiers(['.'], /node_modules|\.git\/|dist|essais\/captures|essai-logique\.mjs/).filter((f) => /\.(js|jsx|mjs|json|md|sh|command|yml)$/.test(f));
+// (ce fichier-ci est exclu : il contient exprès de faux exemples, pour éprouver le journal ; site/ aussi :
+// c'est la copie du dépôt du site que la CI clone ici, avec ses propres contrôles et ses faux exemples)
+const tout = fichiers(['.'], /^site\/|node_modules|\.git\/|dist|essais\/captures|essai-logique\.mjs/).filter((f) => /\.(js|jsx|mjs|json|md|sh|command|yml)$/.test(f));
 const secrets = tout.filter((f) => /service_role"?\s*[:=]|sb_secret_[A-Za-z0-9]|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY/.test(lire(f)));
 verifier('aucun secret dans le dépôt (service_role, clé secrète, jeton, clé privée)', secrets, []);
 verifier('la seule clé Supabase est la clé publiable', (lire('config.js').match(/sb_[a-z]+_/g) || []), ['sb_publishable_']);
