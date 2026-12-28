@@ -16,7 +16,7 @@
 // La conversation ne vit que le temps de l'écran : rien n'est gardé sur le téléphone.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, TextInput, Keyboard, Platform, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, ScrollView, Pressable, TextInput, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -136,7 +136,9 @@ export default function Assistant() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: couleurs.fond, paddingBottom: clavier.decalage }} onLayout={clavier.surMesure}>
+    // Sur iPhone, KeyboardAvoidingView comme avant (éprouvé sur simulateur) ; sur Android, le décalage de useClavier
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} onLayout={ANDROID ? clavier.surMesure : undefined}
+      style={[{ flex: 1, backgroundColor: couleurs.fond }, ANDROID && { paddingBottom: clavier.decalage }]}>
       <EnTete titre={t('ai.titre')} retour arrondi={false} bas={18} />
 
       <ScrollView
@@ -242,8 +244,8 @@ export default function Assistant() {
 
       {/* La question */}
       {/* Sur Android, la hauteur du clavier que donne React Native ne compte pas la barre de navigation, qu'il
-          recouvre aussi : la marge du bas reste. Sur iPhone, elle compte la zone du bas : la marge part. */}
-      <View style={[styles.saisie, { paddingBottom: clavier.ouvert && Platform.OS === 'ios' ? 10 : Math.max(marges.bottom, 10) }]}>
+          recouvre aussi : la marge du bas reste, clavier ouvert ou non. */}
+      <View style={[styles.saisie, { paddingBottom: Math.max(marges.bottom, 10) }]}>
         <TextInput
           value={question}
           onChangeText={setQuestion}
@@ -267,7 +269,7 @@ export default function Assistant() {
           <Feather name="send" size={18} color="#ffffff" />
         </Pressable>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -276,15 +278,17 @@ export default function Assistant() {
 // clavier s'ouvre : sans rien faire, le clavier recouvre le champ « Votre question », fixé en bas de l'écran.
 // On remonte donc l'écran de la hauteur du clavier, moins ce dont la fenêtre aurait déjà rétréci (un
 // téléphone qui la réduit encore : rien à ajouter), comme KeyboardAvoidingView le fait sur iPhone.
+// Android seulement : sur iPhone et sur le web, rien n'est écouté et le décalage reste nul.
+const ANDROID = Platform.OS === 'android';
 function useClavier() {
   const [hauteurClavier, setHauteurClavier] = useState(0);
   const repos = useRef(0);
   const [hauteur, setHauteur] = useState(0);
   useEffect(() => {
-    const ios = Platform.OS === 'ios';
-    const montre = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow',
+    if (!ANDROID) return undefined;
+    const montre = Keyboard.addListener('keyboardDidShow',
       (e) => setHauteurClavier(e && e.endCoordinates ? Math.max(0, e.endCoordinates.height || 0) : 0));
-    const cache = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setHauteurClavier(0));
+    const cache = Keyboard.addListener('keyboardDidHide', () => setHauteurClavier(0));
     return () => { montre.remove(); cache.remove(); };
   }, []);
   const surMesure = useCallback((e) => {
@@ -296,7 +300,7 @@ function useClavier() {
   const dejaRetreci = hauteurClavier > 0 && repos.current > 0 ? Math.max(0, repos.current - hauteur) : 0;
   return {
     ouvert: hauteurClavier > 0,
-    decalage: Platform.OS === 'web' ? 0 : Math.max(0, hauteurClavier - dejaRetreci),
+    decalage: ANDROID ? Math.max(0, hauteurClavier - dejaRetreci) : 0,
     surMesure,
   };
 }
