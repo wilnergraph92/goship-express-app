@@ -20,7 +20,8 @@
 // détail et la suppression d'un achat sont sur son écran (app/achat/[id].jsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, KeyboardAvoidingView, Platform, StyleSheet, RefreshControl } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, RefreshControl } from 'react-native';
+import EcranClavier from '../../components/EcranClavier';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -142,7 +143,7 @@ export default function PreAlerte() {
   const visibles = filtrerAchats(achats, filtre, recherche);
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: couleurs.fond }}>
+    <EcranClavier style={{ flex: 1, backgroundColor: couleurs.fond }}>
       <View style={[styles.entete, { paddingTop: marges.top + 16 }]}>
         <View style={styles.halo} pointerEvents="none" />
         <Titre taille={21} couleur="#ffffff">{t('er.titre')}</Titre>
@@ -296,7 +297,7 @@ export default function PreAlerte() {
 
       </ScrollView>
       )}
-    </KeyboardAvoidingView>
+    </EcranClavier>
   );
 }
 

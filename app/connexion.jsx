@@ -1,7 +1,8 @@
 // Écran de connexion (mêmes comptes que le site).
 
 import { useState } from 'react';
-import { View, Image, ScrollView, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { View, Image, ScrollView, Pressable } from 'react-native';
+import EcranClavier from '../components/EcranClavier';
 import { Link, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -90,10 +91,7 @@ export default function Connexion() {
   const avis = message || (sessionExpiree ? { type: 'info', texte: t('cx.session_expiree') } : null);
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: couleurs.nuit }}
-    >
+    <EcranClavier style={{ flex: 1, backgroundColor: couleurs.nuit }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <View style={{ paddingTop: marges.top + 26, paddingHorizontal: 26, paddingBottom: 24 }}>
           <View style={{ position: 'absolute', top: -110, right: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: 'rgba(244,96,13,0.22)' }} />
@@ -194,6 +192,6 @@ export default function Connexion() {
 
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </EcranClavier>
   );
 }

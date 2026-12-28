@@ -1,7 +1,8 @@
 // Création d'un compte client (le code GSE est attribué automatiquement par la base).
 
 import { useEffect, useState } from 'react';
-import { View, ScrollView, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
+import { View, ScrollView, Pressable } from 'react-native';
+import EcranClavier from '../components/EcranClavier';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import EnTete from '../components/EnTete';
@@ -157,7 +158,7 @@ export default function Inscription() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: couleurs.fond }}>
+    <EcranClavier style={{ flex: 1, backgroundColor: couleurs.fond }}>
       <EnTete titre={t('in.titre')} retour>
         <Texte taille={12.5} style={{ marginTop: 12, color: couleurs.surNuit, lineHeight: 19 }}>{t('in.sous_titre')}</Texte>
       </EnTete>
@@ -238,6 +239,6 @@ export default function Inscription() {
           <Texte gras doux taille={14}>{t('in.deja')}</Texte>
         </Pressable>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </EcranClavier>
   );
 }
