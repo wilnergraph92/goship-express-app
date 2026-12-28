@@ -16,7 +16,7 @@
 // La conversation ne vit que le temps de l'écran : rien n'est gardé sur le téléphone.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, TextInput, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, ScrollView, Pressable, TextInput, Keyboard, Platform, StyleSheet, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -35,6 +35,10 @@ export default function Assistant() {
   const marges = useSafeAreaInsets();
   const actif = assistantActif();
   const defilement = useRef(null);
+  const clavier = useClavier();
+  useEffect(() => {
+    if (clavier.ouvert) setTimeout(() => defilement.current && defilement.current.scrollToEnd({ animated: true }), 80);
+  }, [clavier.ouvert]);
 
   // Le fil : { qui: 'vous' | 'assistant', texte, genre?, titre?, choix?, numero?, erreur? }
   const [fil, setFil] = useState([]);
@@ -132,7 +136,7 @@ export default function Assistant() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: couleurs.fond }}>
+    <View style={{ flex: 1, backgroundColor: couleurs.fond, paddingBottom: clavier.decalage }} onLayout={clavier.surMesure}>
       <EnTete titre={t('ai.titre')} retour arrondi={false} bas={18} />
 
       <ScrollView
@@ -237,7 +241,9 @@ export default function Assistant() {
       </ScrollView>
 
       {/* La question */}
-      <View style={[styles.saisie, { paddingBottom: Math.max(marges.bottom, 10) }]}>
+      {/* Sur Android, la hauteur du clavier que donne React Native ne compte pas la barre de navigation, qu'il
+          recouvre aussi : la marge du bas reste. Sur iPhone, elle compte la zone du bas : la marge part. */}
+      <View style={[styles.saisie, { paddingBottom: clavier.ouvert && Platform.OS === 'ios' ? 10 : Math.max(marges.bottom, 10) }]}>
         <TextInput
           value={question}
           onChangeText={setQuestion}
@@ -261,8 +267,38 @@ export default function Assistant() {
           <Feather name="send" size={18} color="#ffffff" />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
+}
+
+// Le clavier ouvert : de combien remonter la zone de saisie pour qu'il ne la cache pas.
+// Sur Android, l'affichage « bord à bord » (obligatoire depuis Expo 54) ne réduit plus la fenêtre quand le
+// clavier s'ouvre : sans rien faire, le clavier recouvre le champ « Votre question », fixé en bas de l'écran.
+// On remonte donc l'écran de la hauteur du clavier, moins ce dont la fenêtre aurait déjà rétréci (un
+// téléphone qui la réduit encore : rien à ajouter), comme KeyboardAvoidingView le fait sur iPhone.
+function useClavier() {
+  const [hauteurClavier, setHauteurClavier] = useState(0);
+  const repos = useRef(0);
+  const [hauteur, setHauteur] = useState(0);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const montre = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setHauteurClavier(e && e.endCoordinates ? Math.max(0, e.endCoordinates.height || 0) : 0));
+    const cache = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setHauteurClavier(0));
+    return () => { montre.remove(); cache.remove(); };
+  }, []);
+  const surMesure = useCallback((e) => {
+    const h = e.nativeEvent.layout.height;
+    setHauteur(h);
+    // La hauteur de l'écran clavier fermé : la plus grande vue (un clavier ne fait que la réduire)
+    if (h > repos.current) repos.current = h;
+  }, []);
+  const dejaRetreci = hauteurClavier > 0 && repos.current > 0 ? Math.max(0, repos.current - hauteur) : 0;
+  return {
+    ouvert: hauteurClavier > 0,
+    decalage: Platform.OS === 'web' ? 0 : Math.max(0, hauteurClavier - dejaRetreci),
+    surMesure,
+  };
 }
 
 // Un message du fil : la question du client, ou la réponse de l'assistant telle que la fonction l'a rendue

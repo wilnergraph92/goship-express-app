@@ -49,6 +49,32 @@ name: Parcours client
 - assertVisible: Marie-Ange Dorvil
 - takeScreenshot: captures/2-accueil
 
+# L'assistant GoShip : le clavier ouvert ne doit pas cacher la zone de saisie. Le bouton
+# d'envoi n'est touché que s'il est au-dessus du clavier (sinon le toucher tombe sur une
+# touche) ; la question apparaît alors dans le fil, avant toute réponse de la fonction.
+- tapOn:
+    id: accueil-assistant
+- extendedWaitUntil:
+    visible:
+      id: assistant-question
+    timeout: 15000
+- tapOn:
+    id: assistant-question
+- inputText: Bonjour clavier
+- takeScreenshot: captures/2b-assistant-clavier
+- tapOn:
+    id: assistant-envoyer
+- extendedWaitUntil:
+    visible:
+      id: assistant-message-vous
+    timeout: 10000
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible:
+      id: stat-en-cours
+    timeout: 15000
+
 # Mes colis
 - tapOn:
     id: onglet-colis
