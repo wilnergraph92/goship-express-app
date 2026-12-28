@@ -33,7 +33,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const PUBLICS = ['connexion', 'inscription'];
 // Écrans où un lien peut mener après la connexion
-const DESTINATION = /^\/(colis\/[0-9a-f-]{36}|suivi|facture\/[0-9a-f-]{36}|agences|adresse|avantages|historicite|colis|factures|prealerte|compte)$/i;
+const DESTINATION = /^\/(colis\/[0-9a-f-]{36}|suivi|facture\/[0-9a-f-]{36}|agences|adresse|avantages|historicite|assistant|colis|factures|prealerte|compte)$/i;
 
 function Aiguillage() {
   const { pret, connecte, equipe } = useSession();
@@ -83,6 +83,7 @@ function Aiguillage() {
       <Stack.Screen name="avantages" />
       <Stack.Screen name="historicite" />
       <Stack.Screen name="messages" />
+      <Stack.Screen name="assistant" />
       <Stack.Screen name="profil" />
       <Stack.Screen name="paiement" />
       <Stack.Screen name="scanner" options={{ presentation: 'modal' }} />

@@ -78,6 +78,11 @@ export default {
   // « factures: false » pour cacher l'onglet Factures et l'écran de paiement.
   modules: {
     factures: true,
+    // GoShip AI, l'assistant des clients (app/assistant.jsx) : la même fonction que la fenêtre
+    // « Une question ? » du site (assistantClient: true dans son config.js). Il répond avec les
+    // fiches approuvées et n'écrit rien d'autre que les demandes d'aide. Mettez « assistant:
+    // false » pour cacher le bouton de l'accueil et la ligne de Compte.
+    assistant: true,
   },
 
   // Moyens de paiement des factures.
