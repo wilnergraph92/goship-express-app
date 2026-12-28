@@ -681,5 +681,18 @@ console.log('P. GoShip AI : l\'assistant des clients (lib/assistant-regles.js, l
   }
 }
 
+console.log('Q. Le clavier d\'Android ne cache aucun champ (lib/clavier.js, components/EcranClavier.jsx)');
+{
+  // KeyboardAvoidingView seul ne fait rien sur Android bord à bord : un écran à formulaire passe par
+  // EcranClavier, ou par useClavier (l'assistant, dont la saisie est fixée en bas)
+  const ecrans = fichiers(['app', 'components']).filter((f) => /\.jsx$/.test(f));
+  verifier('aucun écran n\'utilise KeyboardAvoidingView sans le décalage d\'Android',
+    ecrans.filter((f) => /<KeyboardAvoidingView/.test(lire(f)) && !/useClavier\(\)/.test(lire(f)) && f !== path.join('components', 'EcranClavier.jsx')), []);
+  verifier('connexion, inscription, profil et pré-alerte passent par EcranClavier',
+    ['app/connexion.jsx', 'app/inscription.jsx', 'app/profil.jsx', 'app/(onglets)/prealerte.jsx'].filter((f) => !/<EcranClavier[\s>]/.test(lire(f))), []);
+  const c = lire('lib/clavier.js');
+  verifier('le décalage n\'écoute le clavier que sur Android', [/if \(!ANDROID\) return undefined;/.test(c), /Platform\.OS === 'android'/.test(c)], [true, true]);
+}
+
 console.log(`${resultats.length} vérifications, ${resultats.filter(Boolean).length} réussies.`);
 process.exit(resultats.every(Boolean) ? 0 : 1);
