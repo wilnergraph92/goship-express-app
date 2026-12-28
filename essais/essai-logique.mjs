@@ -87,7 +87,7 @@ const manques = Object.entries(T).flatMap(([k, v]) => ['fr', 'en', 'es', 'ht'].f
 verifier(`${Object.keys(T).length} textes, chacun en fr, en, es, ht`, manques, []);
 const code = fichiers(['app', 'components', 'lib']).map(lire).join('\n');
 // Les clés composées (t('err.' + type)) sont vérifiées plus bas, valeur par valeur
-const utilisees = [...new Set([...code.matchAll(/\bt\('([A-Za-z_.]+)'/g)].map((m) => m[1]))].filter((k) => !k.endsWith('.'));
+const utilisees = [...new Set([...code.matchAll(/\bt\('([A-Za-z_.]+)'/g)].map((m) => m[1]))].filter((k) => !k.endsWith('.') && !k.endsWith('_'));
 verifier('tout texte utilisé existe', utilisees.filter((k) => !T[k]), []);
 const dynamiques = [
   ...['reseau', 'delai', 'session', 'refus', 'introuvable', 'serveur', 'inconnue', 'metier'].map((x) => 'err.' + x),
@@ -107,6 +107,11 @@ const dynamiques = [
   ...['attente', 'livre', 'recu', 'info'].map((x) => 'er.badge.' + x),
   ...['tous', 'attente', 'livre', 'recu', 'info'].map((x) => 'er.filtre.' + x),
   ...['carrier_delivered', 'carrier_issue', 'carrier_invalid'].map((x) => 'msg.' + x),
+  // GoShip AI, l'assistant des clients (app/assistant.jsx) : erreurs, sujets et statuts des demandes d'aide
+  ...['MODEL_UNAVAILABLE', 'RATE_LIMITED', 'ASSISTANT_DISABLED', 'MESSAGE_REQUIRED', 'MESSAGE_TOO_LONG', 'REFERENCE_NOT_FOUND',
+    'INVALID_SUMMARY', 'SUPPORT_LIMIT', 'PERMISSION_DENIED', 'NOT_AUTHENTICATED', 'reseau', 'inconnu'].map((x) => 'ai.erreur_' + x),
+  ...['colis', 'livraison', 'facture', 'paiement', 'compte', 'pre_alerte', 'reclamation', 'autre'].map((x) => 'ai.motif_' + x),
+  ...['ouvert', 'pris_en_charge', 'resolu', 'ferme'].map((x) => 'ai.statut_' + x),
 ];
 verifier('toute clé composée (états, moyens, statuts, codes) existe', dynamiques.filter((k) => !T[k]), []);
 verifier('aucun texte en dur « [à définir] » montré aux clients', Object.values(T).some((v) => /\[.*(définir|defined).*\]/i.test(v.fr + v.en)), false);
@@ -126,8 +131,9 @@ const eas = JSON.parse(lire('eas.json'));
 verifier('profils EAS : development, preview, production — tous sur la production', Object.keys(eas.build).map((p) => eas.build[p].env.EXPO_PUBLIC_GOSHIP_ENV),
   ['production', 'production', 'production']);
 verifier('numéros de build gérés par EAS, toujours croissants', [eas.cli.appVersionSource, eas.build.production.autoIncrement], ['remote', true]);
-// (ce fichier-ci est exclu : il contient exprès de faux exemples, pour éprouver le journal)
-const tout = fichiers(['.'], /node_modules|\.git\/|dist|essais\/captures|essai-logique\.mjs/).filter((f) => /\.(js|jsx|mjs|json|md|sh|command|yml)$/.test(f));
+// (ce fichier-ci est exclu : il contient exprès de faux exemples, pour éprouver le journal ; site/ aussi :
+// c'est la copie du dépôt du site que la CI clone ici, avec ses propres contrôles et ses faux exemples)
+const tout = fichiers(['.'], /^site\/|node_modules|\.git\/|dist|essais\/captures|essai-logique\.mjs/).filter((f) => /\.(js|jsx|mjs|json|md|sh|command|yml)$/.test(f));
 const secrets = tout.filter((f) => /service_role"?\s*[:=]|sb_secret_[A-Za-z0-9]|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY/.test(lire(f)));
 verifier('aucun secret dans le dépôt (service_role, clé secrète, jeton, clé privée)', secrets, []);
 verifier('la seule clé Supabase est la clé publiable', (lire('config.js').match(/sb_[a-z]+_/g) || []), ['sb_publishable_']);
@@ -599,6 +605,80 @@ console.log('O. Mesure de l\'usage : les règles (lib/usage-regles.js), le branc
     Object.keys(U.CATALOGUE).filter((n) => !app.includes(`'${n}'`)), []);
   verifier('l\'interrupteur « Mesure de l\'usage » est dans Compte, traduit dans les quatre langues',
     [lire('app/(onglets)/compte.jsx').includes('compte-usage-choix'), ['cp.usage', 'cp.usage_choix', 'cp.usage_texte', 'cp.usage_allume', 'cp.usage_eteint', 'cp.usage_plus'].every((k) => lire('lib/i18n.js').includes(`'${k}'`))], [true, true]);
+}
+
+console.log('P. GoShip AI : l\'assistant des clients (lib/assistant-regles.js, lib/assistant.js, app/assistant.jsx)');
+{
+  const A = await module_('lib/assistant-regles.js');
+  verifier('le corps ne porte que les champs connus et lisibles',
+    A.corpsDemande({ message: 'Bonjour', langue: 'ht', cle: 'app-0123456789', conversation: 'pas-un-uuid', visiteur: 'x', verification: 'y', mode: 'guider' }),
+    { message: 'Bonjour', langue: 'ht', cle: 'app-0123456789' });
+  verifier('une conversation lisible est gardée',
+    A.corpsDemande({ message: 'x', conversation: '0b9a4c1e-2f3d-4a5b-8c6d-7e8f9a0b1c2d' }).conversation, '0b9a4c1e-2f3d-4a5b-8c6d-7e8f9a0b1c2d');
+  verifier('une demande d\'aide : action, sujet connu, référence nettoyée',
+    A.corpsDemande({ message: 'Mon colis', action: 'dossier', motif: 'colis', reference: ' GSE-1001-HT ' }),
+    { message: 'Mon colis', action: 'dossier', motif: 'colis', reference: 'GSE-1001-HT' });
+  verifier('un sujet inconnu devient « autre », une référence vide n\'est pas envoyée',
+    A.corpsDemande({ message: 'x', action: 'dossier', motif: 'fusee', reference: '  ' }), { message: 'x', action: 'dossier', motif: 'autre' });
+  verifier('sans demande d\'aide, ni sujet ni référence (la fonction les refuserait)',
+    A.corpsDemande({ message: 'x', motif: 'colis', reference: 'GSE-1001-HT' }), { message: 'x' });
+  verifier('la clé d\'une demande a la forme que la fonction accepte',
+    [/^[A-Za-z0-9_-]{8,80}$/.test(A.nouvelleCle()), /^aide-[0-9a-f]{24}$/.test(A.nouvelleCle('aide')), A.nouvelleCle() !== A.nouvelleCle()], [true, true, true]);
+  verifier('question vide, trop longue, correcte',
+    [A.verifierQuestion('  '), A.verifierQuestion('x'.repeat(1001)), A.verifierQuestion('Combien coûte une livre ?')],
+    ['MESSAGE_REQUIRED', 'MESSAGE_TOO_LONG', null]);
+  verifier('demande d\'aide trop courte, référence illisible, correcte',
+    [A.verifierDossier({ resume: 'abc' }), A.verifierDossier({ resume: 'Mon colis est en retard', reference: 'GSE 1001?' }),
+      A.verifierDossier({ resume: 'Mon colis est en retard', reference: 'GSE-1001-HT' })],
+    ['INVALID_SUMMARY', 'REFERENCE_NOT_FOUND', null]);
+  verifier('un code connu est gardé, un autre devient « inconnu »',
+    [A.codeErreur({ code: 'RATE_LIMITED' }), A.codeErreur({ code: 'TOOL_LIMIT_REACHED' }), A.codeErreur(null)], ['RATE_LIMITED', 'inconnu', 'inconnu']);
+  verifier('une fiche : son titre et son texte, rien d\'ajouté',
+    A.lireReponse({ reponse: 'Le transport coûte…', repondeur: { genre: 'reponse', titre: 'Tarifs' } }),
+    { genre: 'reponse', texte: 'Le transport coûte…', titre: 'Tarifs' });
+  verifier('des choix : la phrase seule, trois boutons au plus',
+    A.lireReponse({ reponse: 'Lequel ?\n1. A\n2. B', repondeur: { genre: 'choix', choix: [{ id: 1, titre: 'A' }, { id: 2, titre: 'B' }, { id: 3, titre: '' }, { id: 4, titre: 'C' }, { id: 5, titre: 'D' }] } }),
+    { genre: 'choix', texte: 'Lequel ?', choix: [{ id: '1', titre: 'A' }, { id: '2', titre: 'B' }, { id: '4', titre: 'C' }] });
+  verifier('un numéro de colis GoShip : le bouton du suivi ; un numéro illisible : rien',
+    [A.lireReponse({ reponse: 'r', repondeur: { genre: 'suivi', numero: 'GSE-1001-HT' } }).numero,
+      A.lireReponse({ reponse: 'r', repondeur: { genre: 'suivi', numero: 'javascript:alert(1)' } }).genre], ['GSE-1001-HT', 'libre']);
+  verifier('pas de réponse, réponse d\'un modèle, réponse vide',
+    [A.lireReponse({ reponse: 'r', repondeur: { genre: 'aucune' } }).genre, A.lireReponse({ reponse: 'r' }).genre, A.lireReponse(null)],
+    ['aucune', 'libre', { genre: 'libre', texte: '' }]);
+  verifier('les demandes d\'aide de la base : lignes illisibles écartées, statut inconnu gardé tel quel',
+    A.lireDossiers([{ numero: 'AIDE-1', motif: 'colis', statut: 'ouvert' }, { motif: 'x' }, { numero: 'AIDE-2', motif: 'x', statut: 'nouveau' }])
+      .map((d) => [d.numero, d.motif, d.statut, d.statutBrut]),
+    [['AIDE-1', 'colis', 'ouvert', 'ouvert'], ['AIDE-2', 'autre', null, 'nouveau']]);
+  const lib = lire('lib/assistant.js');
+  verifier('une seule fonction appelée : assistant-client, avec le jeton de la session et la clé publiable',
+    [(lib.match(/functions\/v1\//g) || []).length, /functions\/v1\/assistant-client'/.test(lib), /session\.access_token/.test(lib),
+      /apikey: config\.supabaseKey/.test(lib), /service_role|sb_secret/.test(lib)], [1, true, true, true, false]);
+  verifier('jamais le canal des visiteurs ni l\'anti-robot dans l\'application',
+    [/visiteur|verification|turnstile/i.test(lib.replace(/\/\/.*$/gm, '')), A.CHAMPS.includes('visiteur'), A.CHAMPS.includes('verification')], [false, false, false]);
+  verifier('les demandes d\'aide : une seule lecture, mes_dossiers_support',
+    [(lib.match(/\.rpc\(/g) || []).length, /rpc\('mes_dossiers_support'/.test(lib), /\.from\(/.test(lib)], [1, true, false]);
+  verifier('config : modules.assistant est un booléen', /\n    assistant: (true|false),\n/.test(lire('config.js')), true);
+  const ecran = lire('app/assistant.jsx');
+  verifier('l\'écran ne passe que par lib/assistant.js (aucun appel direct, aucune écriture)',
+    [/supabase|fetch\(|\.rpc\(|AsyncStorage|SecureStore/.test(ecran), /from '\.\.\/lib\/assistant'/.test(ecran)], [false, true]);
+  verifier('accès : accueil et Compte (s\'il est allumé), lien après connexion',
+    [/assistantActif\(\)[\s\S]{0,200}router\.push\('\/assistant'\)/.test(lire('app/(onglets)/index.jsx')),
+      /assistantActif\(\)[\s\S]{0,200}router\.push\('\/assistant'\)/.test(lire('app/(onglets)/compte.jsx')),
+      /\|assistant\|/.test(lire('app/_layout.jsx')), /name="assistant"/.test(lire('app/_layout.jsx'))], [true, true, true, true]);
+  // Mêmes sujets que la fonction, mêmes phrases françaises que la fenêtre du site
+  const noyau = path.join(site, 'outils', 'goship-ai', 'supabase', 'functions', '_shared', 'noyau.mjs');
+  const textesSite = path.join(site, 'outils', 'generateur', 'pages', 'textes-compte.html');
+  if (fs.existsSync(noyau) && fs.existsSync(textesSite)) {
+    const motifs = /export const MOTIFS = Object\.freeze\(\[([\s\S]*?)\]\)/.exec(fs.readFileSync(noyau, 'utf8'))[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+    verifier('mêmes sujets que la fonction assistant-client', A.MOTIFS, motifs);
+    const html = fs.readFileSync(textesSite, 'utf8');
+    const deco = (x) => x.replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const site_ = Object.fromEntries([...html.matchAll(/data-t="assistant-([^"]+)"[^>]*>([^<]*)</g)].map((m) => ['ai.' + m[1].replace(/-/g, '_'), deco(m[2])]));
+    const ecarts = Object.keys(T).filter((k) => k.startsWith('ai.')).filter((k) => site_[k] !== T[k].fr);
+    verifier('les textes français de l\'assistant sont ceux de la fenêtre du site', ecarts, []);
+  } else {
+    console.log('  (site absent : comparaison avec la fonction et la fenêtre du site sautée)');
+  }
 }
 
 console.log(`${resultats.length} vérifications, ${resultats.filter(Boolean).length} réussies.`);

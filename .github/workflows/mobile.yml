@@ -77,6 +77,9 @@ jobs:
       - name: La mesure de l'usage (navigateur, ce que la base reçoit)
         run: npm run essai:usage
         env: { GOSHIP_CAPTURES: '1' }
+      - name: GoShip AI, l'assistant des clients (navigateur, doublure de la fonction)
+        run: npm run essai:assistant
+        env: { GOSHIP_CAPTURES: '1' }
       - name: Code des applications de production (bonne base, aucun secret)
         run: npm run controle:production
       - uses: actions/upload-artifact@v4

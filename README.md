@@ -27,13 +27,14 @@ Facture     → paiements (enregistrés par l'équipe) → solde (calculé par l
 9. [Liens profonds](#liens-profonds)
 10. [Réseau, erreurs, hors ligne](#réseau-erreurs-hors-ligne)
 11. [Permissions du téléphone](#permissions-du-téléphone)
-12. [Essais](#essais)
-13. [Construire : Android et iOS](#construire--android-et-ios)
-14. [Publier, mettre à jour, revenir en arrière](#publier-mettre-à-jour-revenir-en-arrière)
-15. [Données personnelles](#données-personnelles)
+12. [L'assistant GoShip](#lassistant-goship)
+13. [Essais](#essais)
+14. [Construire : Android et iOS](#construire--android-et-ios)
+15. [Publier, mettre à jour, revenir en arrière](#publier-mettre-à-jour-revenir-en-arrière)
+16. [Données personnelles](#données-personnelles)
     - [Mesure de l'usage](#mesure-de-lusage)
-16. [Ce qui manque avant la publication](#ce-qui-manque-avant-la-publication)
-17. [Dépannage](#dépannage)
+17. [Ce qui manque avant la publication](#ce-qui-manque-avant-la-publication)
+18. [Dépannage](#dépannage)
 
 ## Architecture
 
@@ -50,6 +51,7 @@ session) et l'état local des écrans. Aucune base locale.
 | `app/(onglets)/prealerte.jsx` | Onglet « Mes colis en route » (le « + » orange) : « Annoncer un achat » (le formulaire, vue par défaut) et « Mes achats » (`?vue=liste`) — les achats annoncés et ce qu'en dit leur transporteur, recherche et filtres |
 | `app/achat/[id].jsx` | Un achat annoncé : statut du transporteur en clair, transporteur, dernier lieu, date prévue s'il la donne, fraîcheur, chronologie et sa source ; « Supprimer cet achat » |
 | `app/messages.jsx` | Les derniers messages reçus (e-mail, WhatsApp, notification), ouverts par la cloche de l'accueil |
+| `app/assistant.jsx` | GoShip AI, l'assistant des clients (bulle de l'accueil, Compte > Assistant GoShip) : une question, « Parler à une personne », « Mes demandes d'aide » — voir [L'assistant GoShip](#lassistant-goship) |
 | `app/facture/[id].jsx` | Une facture : lignes, paiements reçus, total, payé, solde |
 | `app/suivi.jsx` | Suivre un numéro (scanner, lien) : son colis, sinon le suivi public du site |
 | `app/scanner.jsx` | Appareil photo : suivi du vendeur (pré-alerte) ou étiquette GoShip |
@@ -63,6 +65,7 @@ session) et l'état local des écrans. Aucune base locale.
 | `lib/validation.js` | Vérifications de la pré-alerte avant l'envoi (la base revérifie) |
 | `lib/suivi-externe.js` | Mes colis en route : traduire les codes de la base en phrases, l'état d'une carte, filtres et recherche, numéro de commande (aucune décision, aucune requête) |
 | `lib/scan-parser.js` | **Copie à l'identique** du lecteur de codes du site (`assets/js/scan-parser.js`) |
+| `lib/assistant.js`, `lib/assistant-regles.js` | L'assistant : l'appel à la fonction `assistant-client` et les demandes d'aide ; les règles (champs, bornes, lecture de la réponse), sans téléphone ni réseau |
 | `lib/usage.js`, `lib/usage-regles.js` | Mesure de l'usage (App Intelligence) : file d'attente, numéro d'installation, envoi par lots ; les règles, sans téléphone ni réseau |
 | `lib/notifications.js` | Jeton du téléphone, état réel des notifications, ouverture d'une notification |
 | `lib/i18n.js` | Textes en français, anglais, espagnol et créole (tous les écrans) |
@@ -129,6 +132,8 @@ propre compte (`client_id`).
 | Factures, paiements, solde | `mes_factures()` (total, payé, solde, état, lignes, paiements) et `mon_resume()` |
 | Rôle | `mes_permissions()` (affichage seulement) |
 | Téléphone | `enregistrer_appareil()` ; à la déconnexion, suppression de son jeton |
+| Assistant GoShip (question, demande d'aide) | fonction Edge `assistant-client`, avec la session du client — la même que la fenêtre « Une question ? » du site |
+| Mes demandes d'aide | `mes_dossiers_support()` |
 | Mesure de l'usage | `enregistrer_evenements_app()` : de courts signaux d'usage, par lots (voir [Mesure de l'usage](#mesure-de-lusage)) |
 | Supprimer mon compte (Compte) | `supprimer_mon_compte('SUPPRIMER')` : la base vide le profil, bloque la connexion, ferme les sessions ; refusé tant qu'un colis n'est pas livré ou qu'une facture reste à payer |
 
@@ -271,6 +276,26 @@ facture » n'était jamais envoyée : retirée), Face ID (aucune biométrie). Ni
 ni contacts. Aucune tâche en arrière-plan. Sauvegarde Android désactivée.
 Textes des autorisations iOS en français, anglais et espagnol (`langues/`), rangés sous la clé `ios` : Android ne les reçoit pas (sans valeur par défaut, son lint de publication les refuse).
 
+## L'assistant GoShip
+
+GoShip AI, l'assistant des clients (`app/assistant.jsx`, demande du propriétaire du 28/12/2026) : le même
+assistant que la fenêtre « Une question ? » du site (`assets/js/assistant-client.js` du dépôt du site), ouvert
+par la bulle de l'accueil et par *Compte > Assistant GoShip*.
+
+- Une question part à la fonction Edge `assistant-client` avec le **jeton de la session du client** (jamais une
+  autre clé que la clé publiable). La fonction et la base vérifient tout : compte, permissions, quotas, fiches
+  approuvées. La réponse est montrée telle quelle : une fiche (son titre au-dessus), des fiches proposées (un
+  bouton chacune), le bouton du suivi d'un numéro de colis GoShip, ou « pas de réponse ». Sans fournisseur d'IA ni
+  répondeur, la fonction répond `MODEL_UNAVAILABLE` et l'écran le dit : rien n'est inventé.
+- « Parler à une personne » : sujet, numéro de colis ou de facture (facultatif), demande. La base enregistre un
+  dossier « ouvert » et l'écran le dit tel quel. « Mes demandes d'aide » : `mes_dossiers_support()`.
+- L'application n'a que des clients connectés : le canal des visiteurs du site et son anti-robot (Cloudflare
+  Turnstile) n'y sont jamais utilisés. Rien de la conversation n'est gardé sur le téléphone.
+- Les phrases sont celles de la fenêtre du site, dans les quatre langues (`npm run essai` les compare au site).
+- `modules.assistant` dans `config.js` : `false` cache la bulle et la ligne de Compte.
+- La base doit avoir reçu `outils/goship-ai/sql/goship-ai-client.sql` (dépôt du site) et la fonction
+  `assistant-client` être déployée ; sans la première, la liste « Mes demandes d'aide » ne s'affiche pas.
+
 ## Essais
 
 Aucun essai ne touche la vraie base.
@@ -281,6 +306,7 @@ Aucun essai ne touche la vraie base.
 | `python3 outils/essais-services/essai-mobile.py` (dépôt du site) | les requêtes exactes de l'application sur un vrai PostgREST : isolation client A / B par l'API directe, visiteur, pré-alertes (validation, doublon, double appui, clé d'envoi), factures et solde, téléphones, 10 000 colis |
 | `npm run essai:web` | l'application de bout en bout (navigateur) sur la base d'essai : connexion, liens, accueil, pages, filtres, recherche, étapes, suivi, pré-alerte (double appui, réponse perdue, hors ligne), factures, isolation, hors ligne, panne, lenteur, session expirée, déconnexion, inscription, langue, accessibilité |
 | `npm run essai:usage` | la mesure de l'usage dans le navigateur, d'après ce que la base a reçu : avant et après la connexion, l'interrupteur de Compte, la déconnexion, un compte de l'équipe, une base sans la fonction, rien du contenu des écrans |
+| `npm run essai:assistant` | l'assistant GoShip dans le navigateur (doublure de la fonction `assistant-client`, vraie base d'essai pour le reste) : accès, ce qui part (session du client, langue, clé ; jamais le canal des visiteurs), fiche, choix, suivi d'un numéro, pas de réponse, panne, demande d'aide et sa liste, créole |
 | `npm run controle:production` | les paquets Android et iOS de production : vraie base, aucune adresse d'essai, aucun secret |
 | `essais/maestro/` (CI) | la **vraie application construite** sur émulateur Android et simulateur iOS : parcours client, session gardée après fermeture, liens profonds, pré-alerte, factures, déconnexion, caméra et notifications refusées |
 

@@ -19,6 +19,7 @@ import { messageErreur } from '../../lib/erreurs';
 import { pageDuSite } from '../../lib/format';
 import { activerNotifications, etatNotifications, surEtatNotifications } from '../../lib/notifications';
 import { mesureDisponible, choixMesure, choisirMesure, surChoixMesure } from '../../lib/usage';
+import { assistantActif } from '../../lib/assistant';
 
 // « 1.0.0 (3) » : la version affichée dans les boutiques, et le numéro de build
 function version() {
@@ -186,6 +187,9 @@ export default function Compte() {
             </View>
           ) : null}
           <Ligne icone="home" titre={t('cp.agences')} onPress={() => router.push('/agences')} />
+          {assistantActif() ? (
+            <Ligne icone="message-square" titre={t('ai.titre')} onPress={() => router.push('/assistant')} id="compte-assistant" />
+          ) : null}
           <Ligne
             icone="message-circle"
             titre={t('cp.aide')}

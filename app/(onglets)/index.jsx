@@ -28,6 +28,7 @@ import { useDonnees } from '../../lib/useDonnees';
 import { mesColis, monResume, surveiller, maNaissance } from '../../lib/api';
 import { adresseTexte, adressePrete, nomEtCode } from '../../lib/adresse';
 import { profilIncomplet } from '../../lib/connexion-sociale';
+import { assistantActif } from '../../lib/assistant';
 
 // À l'écran, trois lignes comme le téléphone du site : « nom · code », la rue et la
 // référence, la ville et le pays. Copier et Partager donnent l'adresse complète, ligne par
@@ -95,16 +96,30 @@ export default function Accueil() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Image source={require('../../assets/logo-goship-blanc.png')} style={{ width: 108, height: 27 }}
             resizeMode="contain" accessibilityLabel="GoShip Express" />
-          <Pressable
-            onPress={() => router.push('/messages')}
-            style={styles.rond}
-            accessibilityRole="button"
-            accessibilityLabel={t('ac.messages')}
-            testID="accueil-messages"
-          >
-            <Feather name="bell" size={19} color="#ffffff" />
-            {c.disponibles > 0 || c.action_requise > 0 ? <View style={styles.pastille} /> : null}
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {/* GoShip AI : l'assistant des clients (app/assistant.jsx), s'il est allumé dans config.js */}
+            {assistantActif() ? (
+              <Pressable
+                onPress={() => router.push('/assistant')}
+                style={styles.rond}
+                accessibilityRole="button"
+                accessibilityLabel={t('ai.titre')}
+                testID="accueil-assistant"
+              >
+                <Feather name="message-circle" size={19} color="#ffffff" />
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => router.push('/messages')}
+              style={styles.rond}
+              accessibilityRole="button"
+              accessibilityLabel={t('ac.messages')}
+              testID="accueil-messages"
+            >
+              <Feather name="bell" size={19} color="#ffffff" />
+              {c.disponibles > 0 || c.action_requise > 0 ? <View style={styles.pastille} /> : null}
+            </Pressable>
+          </View>
         </View>
 
         <Texte taille={13} style={{ marginTop: 20, color: couleurs.surNuit }}>{t('ac.bonjour')}</Texte>
