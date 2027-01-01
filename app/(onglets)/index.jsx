@@ -22,6 +22,7 @@ import config from '../../config';
 import { couleurs, polices, rayons, ombres } from '../../lib/theme';
 import { Titre, Texte, Mono, Etiquette, Bouton, Chargement, Vide, EtatErreur, Bandeau } from '../../components/ui';
 import { CarteColis } from '../../components/colis';
+import { CarteVoeux } from '../../components/voeux';
 import { useLangue } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
 import { useDonnees } from '../../lib/useDonnees';
@@ -181,6 +182,9 @@ export default function Accueil() {
             </Pressable>
           </View>
         )}
+
+        {/* Les vœux de l'équipe : du 1er au 15 janvier 2027 seulement (components/voeux.jsx) */}
+        <CarteVoeux />
 
         {/* Compte ouvert avec Google : pays, ville ou téléphone manquent encore */}
         {!equipe && profilIncomplet(profil) ? (
